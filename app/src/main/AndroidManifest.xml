@@ -13,6 +13,11 @@
     <!-- Required for first-time download of ML Kit offline translation language packs -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Required for Live API Check & local debugging VPN proxy service -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Scoped storage compatibility for Android 7.0 - 9.0 (API 24-28) -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -101,6 +106,25 @@
             android:name=".ArscEditorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".LiveApiMonitorActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".ApiMonitorVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local developer HTTP API monitor and network debugging VPN proxy" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

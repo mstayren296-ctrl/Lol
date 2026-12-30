@@ -273,4 +273,38 @@
     <string name="arsc_open_choice_hex">View Raw Hex Info</string>
     <string name="arsc_invalid_color">Enter a valid hex color (e.g. #FF0F6B7A or #0F6B7A).</string>
     <string name="arsc_invalid_int">Enter a valid integer or hex value (e.g. 42 or 0x2A).</string>
+
+    <!-- Live API Check & Network Monitor -->
+    <string name="action_live_api_check">Live API Check</string>
+    <string name="api_monitor_title">Live API Check</string>
+    <string name="api_monitor_subtitle_idle">Local Proxy Idle · 127.0.0.1:8888</string>
+    <string name="api_monitor_subtitle_active">Capturing · %1$s:%2$d</string>
+    <string name="api_monitor_proxy_label">Proxy: %1$s:%2$d</string>
+    <string name="api_monitor_proxy_stopped">Stopped · %1$s:%2$d</string>
+    <string name="api_monitor_start">Start</string>
+    <string name="api_monitor_stop">Stop</string>
+    <string name="api_monitor_clear">Clear</string>
+    <string name="api_monitor_filter_hint">Filter URL, host, or /api/…</string>
+    <string name="api_monitor_target_all">All Apps (except self)</string>
+    <string name="api_monitor_target_hint">Target App</string>
+    <string name="api_monitor_empty_title">No API requests captured yet</string>
+    <string name="api_monitor_empty_subtitle">Select a target app and tap Start to route HTTP/HTTPS traffic through the local debugging proxy (127.0.0.1:8888). Plaintext HTTP shows full headers &amp; JSON body; TLS tunnels show endpoint host, SNI, status &amp; bytes without bypassing encryption.</string>
+    <string name="api_monitor_counts">%1$d requests · %2$d shown</string>
+    <string name="api_monitor_vpn_denied">VPN permission is required to capture traffic.</string>
+    <string name="api_monitor_channel_name">Live API Monitor</string>
+    <string name="api_monitor_channel_desc">Shows active local debugging proxy port and quick stop action.</string>
+    <string name="api_monitor_notif_title">Live API Capture Active</string>
+    <string name="api_monitor_notif_text">Proxy %1$s:%2$d · %3$s</string>
+    <string name="api_monitor_notif_stop">Stop Capture</string>
+    <string name="api_inspector_title">Request Inspector</string>
+    <string name="api_inspector_tab_headers">URL &amp; Headers</string>
+    <string name="api_inspector_tab_request">Request Payload</string>
+    <string name="api_inspector_tab_response">Response Body</string>
+    <string name="api_inspector_copy_url">Copy URL</string>
+    <string name="api_inspector_copy_all">Copy All</string>
+    <string name="api_inspector_copied_url">Copied API URL</string>
+    <string name="api_inspector_copied_all">Copied full request report</string>
+    <string name="api_inspector_no_body">(Empty body)</string>
+    <string name="api_inspector_tls_note">HTTPS tunnel is end-to-end TLS encrypted. Host, port, SNI, timing, and bytes transferred are logged safely without installing custom CA certificates or bypassing certificate pinning.</string>
+    <string name="fn_live_api_check">Live API Check (Monitor Traffic)</string>
 </resources>

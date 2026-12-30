@@ -46,4 +46,18 @@
     <color name="file_cert">#2563EB</color>
     <color name="file_binary">#64748B</color>
     <color name="file_text">#0284C7</color>
+
+    <!-- HTTP Method Badge Colors -->
+    <color name="http_get_bg">#DCFCE7</color>
+    <color name="http_get_fg">#15803D</color>
+    <color name="http_post_bg">#DBEAFE</color>
+    <color name="http_post_fg">#1D4ED8</color>
+    <color name="http_put_bg">#FEF3C7</color>
+    <color name="http_put_fg">#B45309</color>
+    <color name="http_delete_bg">#FEE2E2</color>
+    <color name="http_delete_fg">#B91C1C</color>
+    <color name="http_connect_bg">#EDE9FE</color>
+    <color name="http_connect_fg">#6D28D9</color>
+    <color name="http_dns_bg">#E0F2FE</color>
+    <color name="http_dns_fg">#0369A1</color>
 </resources>

@@ -120,6 +120,10 @@ class MainActivity : AppCompatActivity() {
     private fun setupToolbar() {
         binding.toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.action_live_api_check -> {
+                    startActivity(Intent(this, LiveApiMonitorActivity::class.java))
+                    true
+                }
                 R.id.action_system_storage -> {
                     startActivity(Intent(this, SystemStorageActivity::class.java))
                     true
@@ -587,6 +591,13 @@ class MainActivity : AppCompatActivity() {
         fb.fnArscEditor.setOnClickListener {
             sheet.dismiss()
             openArscTableEditor(info)
+        }
+        fb.fnLiveApiCheck.setOnClickListener {
+            sheet.dismiss()
+            val intent = Intent(this, LiveApiMonitorActivity::class.java).apply {
+                putExtra(LiveApiMonitorActivity.EXTRA_TARGET_PACKAGE, info.app.packageName)
+            }
+            startActivity(intent)
         }
 
         sheet.show()

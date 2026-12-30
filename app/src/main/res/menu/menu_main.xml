@@ -2,6 +2,11 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_live_api_check"
+        android:icon="@drawable/ic_network_monitor"
+        android:title="@string/action_live_api_check"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/action_system_storage"
         android:icon="@drawable/ic_system_storage"
         android:title="@string/action_system_storage"
