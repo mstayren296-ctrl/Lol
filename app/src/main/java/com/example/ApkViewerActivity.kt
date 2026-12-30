@@ -99,6 +99,14 @@ class ApkViewerActivity : AppCompatActivity() {
 
         binding.toolbarViewer.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.action_global_search -> {
+                    val intent = Intent(this, GlobalSearchActivity::class.java).apply {
+                        putExtra(GlobalSearchActivity.EXTRA_APK_PATH, apkPath)
+                        putExtra(GlobalSearchActivity.EXTRA_APP_NAME, appName)
+                    }
+                    startActivity(intent)
+                    true
+                }
                 R.id.action_extract_all -> {
                     extractEntireArchive()
                     true
@@ -291,18 +299,12 @@ class ApkViewerActivity : AppCompatActivity() {
                 ).show()
             }.onSuccess { (bytes, truncatedLargeFile) ->
                 when {
-                    // 1. DEX files -> DexBrowserActivity (dexlib2)
+                    // 1. DEX files -> 7-option "Open with..." menu
                     AxmlUtils.isDexFile(entry.name, bytes) -> {
                         val dexDir = File(cacheDir, "dex_cache").apply { mkdirs() }
                         val dexFile = File(dexDir, "${ApkUtils.sanitizeFileName(appName)}_${ApkUtils.sanitizeFileName(entry.name)}")
                         withContext(Dispatchers.IO) { dexFile.writeBytes(bytes) }
-                        val intent = Intent(this@ApkViewerActivity, DexBrowserActivity::class.java).apply {
-                            putExtra(DexBrowserActivity.EXTRA_APK_PATH, apkPath)
-                            putExtra(DexBrowserActivity.EXTRA_APP_NAME, appName)
-                            putExtra(DexBrowserActivity.EXTRA_DEX_ENTRY_PATH, entry.fullPath)
-                            putExtra(DexBrowserActivity.EXTRA_DEX_FILE_PATH, dexFile.absolutePath)
-                        }
-                        startActivity(intent)
+                        showDexOpenWithDialog(entry, dexFile, bytes)
                     }
 
                     // 2. Compiled Binary XML (AXML magic 0x00080003)
@@ -376,6 +378,248 @@ class ApkViewerActivity : AppCompatActivity() {
             putExtra(CodeEditorActivity.EXTRA_CONTENT_FILE_PATH, contentFile.absolutePath)
             putExtra(CodeEditorActivity.EXTRA_ORIGINAL_BINARY_PATH, originalBinaryFile?.absolutePath.orEmpty())
             putExtra(CodeEditorActivity.EXTRA_DISPLAY_TITLE, entry.name)
+        }
+        startActivity(intent)
+    }
+
+    private fun showDexOpenWithDialog(entry: ZipItemEntry, dexFile: File, rawBytes: ByteArray) {
+        val options = arrayOf(
+            getString(R.string.dex_opt_editor_plus),
+            getString(R.string.dex_opt_editor),
+            getString(R.string.dex_opt_repair),
+            getString(R.string.dex_opt_property),
+            getString(R.string.dex_opt_dex2jar),
+            getString(R.string.dex_opt_dex2smali),
+            getString(R.string.dex_opt_translation)
+        )
+
+        var selectedIndex = 0
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dex_open_with_title)
+            .setSingleChoiceItems(options, selectedIndex) { _, which ->
+                selectedIndex = which
+            }
+            .setPositiveButton(R.string.action_ok) { _, _ ->
+                when (selectedIndex) {
+                    0 -> openDexEditorPlus()
+                    1 -> openSingleDexEditor(entry, dexFile)
+                    2 -> repairDexAndSaveApk(entry, rawBytes)
+                    3 -> showDexPropertiesDialog(entry, dexFile)
+                    4 -> exportDexToJar(entry, dexFile)
+                    5 -> exportDexToSmali(entry, dexFile)
+                    6 -> openDexTranslationMode(entry, dexFile)
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun openDexEditorPlus() {
+        showProgressDialog(getString(R.string.dex_opt_editor_plus), getString(R.string.dex_merging_all))
+        lifecycleScope.launch {
+            val extracted = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dexDir = File(cacheDir, "dex_cache").apply { mkdirs() }
+                    val entryNames = arrayListOf<String>()
+                    val filePaths = arrayListOf<String>()
+                    val safeApp = ApkUtils.sanitizeFileName(appName)
+                    ZipFile(File(apkPath)).use { zip ->
+                        val dexEntries = mutableListOf<String>()
+                        val all = zip.entries()
+                        while (all.hasMoreElements()) {
+                            val ze = all.nextElement()
+                            if (!ze.isDirectory && ze.name.lowercase(Locale.ROOT).endsWith(".dex") && !ze.name.contains('/')) {
+                                dexEntries.add(ze.name)
+                            }
+                        }
+                        for (name in dexEntries.sorted()) {
+                            val ze = zip.getEntry(name) ?: continue
+                            val outFile = File(dexDir, "${safeApp}_${ApkUtils.sanitizeFileName(name)}")
+                            zip.getInputStream(ze).use { input ->
+                                outFile.outputStream().use { output -> input.copyTo(output) }
+                            }
+                            entryNames.add(name)
+                            filePaths.add(outFile.absolutePath)
+                        }
+                    }
+                    if (entryNames.isEmpty()) error("No classes*.dex entries found in APK.")
+                    entryNames to filePaths
+                }
+            }
+            dismissProgressDialog()
+            extracted.onSuccess { (entryNames, filePaths) ->
+                val intent = Intent(this@ApkViewerActivity, DexBrowserActivity::class.java).apply {
+                    putExtra(DexBrowserActivity.EXTRA_APK_PATH, apkPath)
+                    putExtra(DexBrowserActivity.EXTRA_APP_NAME, appName)
+                    putExtra(DexBrowserActivity.EXTRA_MULTI_DEX_MODE, true)
+                    putStringArrayListExtra(DexBrowserActivity.EXTRA_DEX_ENTRY_PATHS, entryNames)
+                    putStringArrayListExtra(DexBrowserActivity.EXTRA_DEX_FILE_PATHS, filePaths)
+                }
+                startActivity(intent)
+            }.onFailure { err ->
+                Toast.makeText(
+                    this@ApkViewerActivity,
+                    getString(R.string.toast_extract_failed, err.localizedMessage ?: "Failed to merge DEX"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun openSingleDexEditor(entry: ZipItemEntry, dexFile: File) {
+        val intent = Intent(this, DexBrowserActivity::class.java).apply {
+            putExtra(DexBrowserActivity.EXTRA_APK_PATH, apkPath)
+            putExtra(DexBrowserActivity.EXTRA_APP_NAME, appName)
+            putExtra(DexBrowserActivity.EXTRA_DEX_ENTRY_PATH, entry.fullPath)
+            putExtra(DexBrowserActivity.EXTRA_DEX_FILE_PATH, dexFile.absolutePath)
+            putExtra(DexBrowserActivity.EXTRA_MULTI_DEX_MODE, false)
+        }
+        startActivity(intent)
+    }
+
+    private fun repairDexAndSaveApk(entry: ZipItemEntry, rawBytes: ByteArray) {
+        showProgressDialog(getString(R.string.dex_opt_repair), getString(R.string.dex_repairing))
+        lifecycleScope.launch {
+            val result = runCatching {
+                val repair = DexRepairUtils.repairDexHeader(rawBytes).getOrThrow()
+                val signed = ApkSignerUtils.replaceAndSignApk(
+                    context = this@ApkViewerActivity,
+                    sourceApk = File(apkPath),
+                    appName = appName,
+                    entryPath = entry.fullPath,
+                    newBytes = repair.repairedBytes
+                ).getOrThrow()
+                repair to signed
+            }
+            dismissProgressDialog()
+            result.onSuccess { (repair, signed) ->
+                val statusText = if (repair.wasCorrupted) {
+                    "Header mismatch detected and fixed."
+                } else {
+                    "Header was already valid; checksum & signature verified."
+                }
+                val msg = buildString {
+                    appendLine(statusText)
+                    appendLine()
+                    appendLine("Checksum (Adler32): ${repair.oldChecksumHex} → ${repair.newChecksumHex}")
+                    appendLine("SHA-1: ${repair.newSignatureHex.take(24)}…")
+                    appendLine()
+                    appendLine("Signed APK: ${signed.displayPath}")
+                    if (!signed.backupPath.isNullOrBlank()) {
+                        append("Backup: ${signed.backupPath}")
+                    }
+                }
+                MaterialAlertDialogBuilder(this@ApkViewerActivity)
+                    .setTitle(R.string.dex_repair_title)
+                    .setMessage(msg)
+                    .setPositiveButton(R.string.action_ok, null)
+                    .show()
+            }.onFailure { err ->
+                MaterialAlertDialogBuilder(this@ApkViewerActivity)
+                    .setTitle("Repair Failed")
+                    .setMessage(err.localizedMessage ?: "Unable to repair DEX header.")
+                    .setPositiveButton(R.string.action_ok, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showDexPropertiesDialog(entry: ZipItemEntry, dexFile: File) {
+        showProgressDialog(getString(R.string.dex_property_title), entry.name)
+        lifecycleScope.launch {
+            val result = DexRepairUtils.inspectDexProperties(dexFile, entry.fullPath)
+            dismissProgressDialog()
+            result.onSuccess { props ->
+                val limit = DexRepairUtils.DEX_REF_LIMIT
+                val methodPct = (props.methodCount * 100.0 / limit)
+                val methodStatus = if (props.methodCount >= limit) "OVER LIMIT" else String.format(Locale.ROOT, "%.1f%%", methodPct)
+                val msg = buildString {
+                    appendLine("File: ${props.entryName}")
+                    appendLine("DEX Version: ${props.version}")
+                    appendLine("File Size: ${ApkUtils.formatSizeDetailed(props.fileSizeBytes)}")
+                    appendLine()
+                    appendLine("Classes: %,d".format(props.classCount))
+                    appendLine("Methods: %,d / %,d (%s)".format(props.methodCount, limit, methodStatus))
+                    appendLine("Fields: %,d / %,d".format(props.fieldCount, limit))
+                    appendLine("Strings: %,d".format(props.stringCount))
+                    appendLine("Types: %,d / %,d".format(props.typeCount, limit))
+                    appendLine()
+                    appendLine("Checksum (Adler32): ${props.checksumHex}")
+                    append("SHA-1: ${props.signatureHex.take(28)}…")
+                }
+                MaterialAlertDialogBuilder(this@ApkViewerActivity)
+                    .setTitle(R.string.dex_property_title)
+                    .setMessage(msg)
+                    .setPositiveButton(R.string.action_close, null)
+                    .show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    this@ApkViewerActivity,
+                    err.localizedMessage ?: "Failed to read DEX header.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun exportDexToJar(entry: ZipItemEntry, dexFile: File) {
+        showProgressDialog(getString(R.string.dex_opt_dex2jar), getString(R.string.dex_converting_jar))
+        lifecycleScope.launch {
+            val result = DexRepairUtils.convertDexToJar(
+                context = this@ApkViewerActivity,
+                dexFile = dexFile,
+                appName = appName,
+                dexEntryName = entry.fullPath
+            )
+            dismissProgressDialog()
+            result.onSuccess { jarPath ->
+                MaterialAlertDialogBuilder(this@ApkViewerActivity)
+                    .setTitle(R.string.dex_jar_saved_title)
+                    .setMessage("Saved JAR archive to:\n$jarPath")
+                    .setPositiveButton(R.string.action_ok, null)
+                    .show()
+            }.onFailure { err ->
+                MaterialAlertDialogBuilder(this@ApkViewerActivity)
+                    .setTitle("Dex2Jar Failed")
+                    .setMessage(err.localizedMessage ?: "Could not convert DEX to JAR.")
+                    .setPositiveButton(R.string.action_ok, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun exportDexToSmali(entry: ZipItemEntry, dexFile: File) {
+        showProgressDialog(getString(R.string.dex_opt_dex2smali), getString(R.string.dex_disassembling_all))
+        lifecycleScope.launch {
+            val result = DexRepairUtils.disassembleDexToSmaliFolder(
+                context = this@ApkViewerActivity,
+                dexFile = dexFile,
+                appName = appName,
+                dexEntryName = entry.fullPath
+            )
+            dismissProgressDialog()
+            result.onSuccess { (dirPath, classCount) ->
+                MaterialAlertDialogBuilder(this@ApkViewerActivity)
+                    .setTitle(R.string.dex_smali_saved_title)
+                    .setMessage("Disassembled $classCount classes to:\n$dirPath")
+                    .setPositiveButton(R.string.action_ok, null)
+                    .show()
+            }.onFailure { err ->
+                MaterialAlertDialogBuilder(this@ApkViewerActivity)
+                    .setTitle("Dex2Smali Failed")
+                    .setMessage(err.localizedMessage ?: "Baksmali failed to disassemble DEX.")
+                    .setPositiveButton(R.string.action_ok, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun openDexTranslationMode(entry: ZipItemEntry, dexFile: File) {
+        val intent = Intent(this, DexTranslationActivity::class.java).apply {
+            putExtra(DexTranslationActivity.EXTRA_APK_PATH, apkPath)
+            putExtra(DexTranslationActivity.EXTRA_APP_NAME, appName)
+            putExtra(DexTranslationActivity.EXTRA_DEX_ENTRY_PATH, entry.fullPath)
+            putExtra(DexTranslationActivity.EXTRA_DEX_FILE_PATH, dexFile.absolutePath)
         }
         startActivity(intent)
     }

@@ -33,6 +33,9 @@ class DexBrowserActivity : AppCompatActivity() {
     private var appName: String = ""
     private var dexEntryPath: String = ""
     private var dexFilePath: String = ""
+    private var isMultiDexMode: Boolean = false
+    private var multiDexEntries: ArrayList<String> = arrayListOf()
+    private var multiDexFiles: ArrayList<String> = arrayListOf()
 
     private var dexIndex: DexIndex? = null
     private var currentPackage: String = ""
@@ -49,9 +52,18 @@ class DexBrowserActivity : AppCompatActivity() {
         appName = intent.getStringExtra(EXTRA_APP_NAME).orEmpty().ifBlank { "App" }
         dexEntryPath = intent.getStringExtra(EXTRA_DEX_ENTRY_PATH).orEmpty()
         dexFilePath = intent.getStringExtra(EXTRA_DEX_FILE_PATH).orEmpty()
+        isMultiDexMode = intent.getBooleanExtra(EXTRA_MULTI_DEX_MODE, false)
+        multiDexEntries = intent.getStringArrayListExtra(EXTRA_DEX_ENTRY_PATHS) ?: arrayListOf()
+        multiDexFiles = intent.getStringArrayListExtra(EXTRA_DEX_FILE_PATHS) ?: arrayListOf()
 
-        val dexFile = File(dexFilePath)
-        if (!dexFile.exists()) {
+        val validSources = if (isMultiDexMode && multiDexEntries.size == multiDexFiles.size && multiDexFiles.isNotEmpty()) {
+            multiDexEntries.zip(multiDexFiles.map { File(it) }).filter { it.second.exists() }
+        } else {
+            val single = File(dexFilePath)
+            if (single.exists()) listOf(dexEntryPath to single) else emptyList()
+        }
+
+        if (validSources.isEmpty()) {
             Toast.makeText(
                 this,
                 getString(R.string.toast_extract_failed, "DEX file not found"),
@@ -66,7 +78,7 @@ class DexBrowserActivity : AppCompatActivity() {
         setupRecyclerView()
         setupSearch()
         setupBackNavigation()
-        loadDex(dexFile)
+        loadDexSources(validSources)
     }
 
     private fun applyWindowInsets() {
@@ -80,7 +92,11 @@ class DexBrowserActivity : AppCompatActivity() {
     }
 
     private fun setupToolbar() {
-        binding.toolbarDex.title = dexEntryPath.substringAfterLast('/').ifBlank { "classes.dex" }
+        binding.toolbarDex.title = if (isMultiDexMode) {
+            getString(R.string.dex_editor_plus_title)
+        } else {
+            dexEntryPath.substringAfterLast('/').ifBlank { "classes.dex" }
+        }
         binding.toolbarDex.setNavigationOnClickListener { handleBack() }
     }
 
@@ -148,17 +164,21 @@ class DexBrowserActivity : AppCompatActivity() {
         renderCurrentView()
     }
 
-    private fun loadDex(dexFile: File) {
+    private fun loadDexSources(sources: List<Pair<String, File>>) {
         binding.layoutDexLoading.visibility = View.VISIBLE
         binding.recyclerDex.visibility = View.GONE
         binding.layoutDexEmpty.visibility = View.GONE
 
         lifecycleScope.launch {
-            val result = DexUtils.loadDexIndex(dexFile)
+            val result = DexUtils.loadMultiDexIndex(sources)
             binding.layoutDexLoading.visibility = View.GONE
             result.onSuccess { index ->
                 dexIndex = index
-                binding.tvDexBadge.text = "DEX · API ${index.apiLevel}"
+                binding.tvDexBadge.text = if (sources.size > 1) {
+                    "${sources.size} DEX · API ${index.apiLevel}"
+                } else {
+                    "DEX · API ${index.apiLevel}"
+                }
                 currentPackage = ""
                 renderCurrentView()
             }.onFailure { err ->
@@ -227,7 +247,9 @@ class DexBrowserActivity : AppCompatActivity() {
     }
 
     private fun openClassInSmaliEditor(entry: DexTreeEntry) {
-        val dexFile = File(dexFilePath)
+        val ownerDexPath = entry.sourceDexFilePath.ifBlank { dexFilePath }
+        val ownerDexEntry = entry.sourceDexEntryPath.ifBlank { dexEntryPath }
+        val dexFile = File(ownerDexPath)
         showProgressDialog(
             getString(R.string.dex_disassembling),
             entry.fullPath.removePrefix("L").removeSuffix(";").replace('/', '.')
@@ -244,10 +266,10 @@ class DexBrowserActivity : AppCompatActivity() {
                 val intent = Intent(this@DexBrowserActivity, CodeEditorActivity::class.java).apply {
                     putExtra(CodeEditorActivity.EXTRA_APK_PATH, apkPath)
                     putExtra(CodeEditorActivity.EXTRA_APP_NAME, appName)
-                    putExtra(CodeEditorActivity.EXTRA_ENTRY_PATH, dexEntryPath)
+                    putExtra(CodeEditorActivity.EXTRA_ENTRY_PATH, ownerDexEntry)
                     putExtra(CodeEditorActivity.EXTRA_MODE, CodeEditorActivity.MODE_SMALI)
                     putExtra(CodeEditorActivity.EXTRA_CONTENT_FILE_PATH, tempSmaliFile.absolutePath)
-                    putExtra(CodeEditorActivity.EXTRA_ORIGINAL_DEX_PATH, dexFilePath)
+                    putExtra(CodeEditorActivity.EXTRA_ORIGINAL_DEX_PATH, ownerDexPath)
                     putExtra(CodeEditorActivity.EXTRA_CLASS_DESCRIPTOR, entry.fullPath)
                     putExtra(
                         CodeEditorActivity.EXTRA_DISPLAY_TITLE,
@@ -292,5 +314,8 @@ class DexBrowserActivity : AppCompatActivity() {
         const val EXTRA_APP_NAME = "extra_app_name"
         const val EXTRA_DEX_ENTRY_PATH = "extra_dex_entry_path"
         const val EXTRA_DEX_FILE_PATH = "extra_dex_file_path"
+        const val EXTRA_MULTI_DEX_MODE = "extra_multi_dex_mode"
+        const val EXTRA_DEX_ENTRY_PATHS = "extra_dex_entry_paths"
+        const val EXTRA_DEX_FILE_PATHS = "extra_dex_file_paths"
     }
 }

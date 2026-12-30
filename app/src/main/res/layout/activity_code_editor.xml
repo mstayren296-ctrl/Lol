@@ -59,6 +59,24 @@
                 android:textStyle="bold"
                 tools:text="AXML → XML" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToggleJava"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:insetTop="6dp"
+                android:insetBottom="6dp"
+                android:minWidth="48dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/toggle_java"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:cornerRadius="8dp"
+                tools:visibility="visible" />
+
             <TextView
                 android:id="@+id/tvDirtyIndicator"
                 android:layout_width="0dp"

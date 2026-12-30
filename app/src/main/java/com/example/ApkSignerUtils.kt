@@ -37,7 +37,8 @@ data class SignedApkResult(
     val savedFile: File,
     val displayPath: String,
     val fileSizeBytes: Long,
-    val signatureScheme: String
+    val signatureScheme: String,
+    val backupPath: String? = null
 )
 
 /**
@@ -61,10 +62,22 @@ object ApkSignerUtils {
         entryPath: String,
         newBytes: ByteArray,
         outUnsignedApk: File
+    ): Result<File> = replaceMultipleEntriesInApk(
+        sourceApk = sourceApk,
+        replacements = mapOf(entryPath to newBytes),
+        outUnsignedApk = outUnsignedApk
+    )
+
+    suspend fun replaceMultipleEntriesInApk(
+        sourceApk: File,
+        replacements: Map<String, ByteArray>,
+        outUnsignedApk: File
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val targetNormalized = entryPath.replace('\\', '/').trimStart('/')
-            var replaced = false
+            val normalizedReplacements = replacements.mapKeys {
+                it.key.replace('\\', '/').trimStart('/')
+            }
+            val replacedKeys = mutableSetOf<String>()
             val tempOut = File(outUnsignedApk.parentFile, ".unsigned_${System.nanoTime()}.apk")
 
             try {
@@ -81,10 +94,10 @@ object ApkSignerUtils {
 
                             val dataBytes: ByteArray
                             val useStored: Boolean
-                            if (normName == targetNormalized) {
-                                dataBytes = newBytes
+                            if (normName in normalizedReplacements) {
+                                dataBytes = normalizedReplacements.getValue(normName)
                                 useStored = srcEntry.method == ZipEntry.STORED
-                                replaced = true
+                                replacedKeys.add(normName)
                             } else if (srcEntry.isDirectory || normName.endsWith("/")) {
                                 val dirEntry = ZipEntry(srcEntry.name)
                                 zos.putNextEntry(dirEntry)
@@ -124,18 +137,19 @@ object ApkSignerUtils {
                                 zos.putNextEntry(newEntry)
                                 zos.write(dataBytes)
                                 zos.closeEntry()
-                                // Track approximate offset only needed accurately for STORED; apksig/zipalign handles final alignment
                                 currentOffset += 30L + nameBytesLen + newEntry.compressedSize.coerceAtLeast(0L) + 16L
                             }
                         }
 
-                        if (!replaced) {
-                            val newEntry = ZipEntry(targetNormalized).apply {
-                                method = ZipEntry.DEFLATED
+                        for ((missingKey, missingBytes) in normalizedReplacements) {
+                            if (missingKey !in replacedKeys) {
+                                val newEntry = ZipEntry(missingKey).apply {
+                                    method = ZipEntry.DEFLATED
+                                }
+                                zos.putNextEntry(newEntry)
+                                zos.write(missingBytes)
+                                zos.closeEntry()
                             }
-                            zos.putNextEntry(newEntry)
-                            zos.write(newBytes)
-                            zos.closeEntry()
                         }
                     }
                 }
@@ -162,21 +176,40 @@ object ApkSignerUtils {
         appName: String,
         entryPath: String,
         newBytes: ByteArray
+    ): Result<SignedApkResult> = replaceMultipleAndSignApk(
+        context = context,
+        sourceApk = sourceApk,
+        appName = appName,
+        replacements = mapOf(entryPath to newBytes),
+        outputSuffix = "modified_signed",
+        createBackup = true
+    )
+
+    suspend fun replaceMultipleAndSignApk(
+        context: Context,
+        sourceApk: File,
+        appName: String,
+        replacements: Map<String, ByteArray>,
+        outputSuffix: String = "modified_signed",
+        createBackup: Boolean = true
     ): Result<SignedApkResult> = withContext(Dispatchers.IO) {
         runCatching {
+            // Step 0: Auto .bak backup before modifying any APK
+            val backupPath = if (createBackup) createBackupIfNeeded(sourceApk, appName) else null
+
             val workDir = File(context.cacheDir, "apk_build").apply { mkdirs() }
             val unsignedFile = File(workDir, "temp_unsigned_${System.nanoTime()}.apk")
             val signedTempFile = File(workDir, "temp_signed_${System.nanoTime()}.apk")
             try {
-                // Step 1: Replace entry in ZIP preserving alignment
-                replaceEntryInApk(sourceApk, entryPath, newBytes, unsignedFile).getOrThrow()
+                // Step 1: Replace entry(s) in ZIP preserving alignment
+                replaceMultipleEntriesInApk(sourceApk, replacements, unsignedFile).getOrThrow()
 
-                // Step 2: Sign with apksig (V1 + V2 + V3)
+                // Step 2: Sign with apksig (V1 + V2 + V3) using custom keystore or built-in debug signer
                 signWithApkSig(context, unsignedFile, signedTempFile)
 
-                // Step 3: Save to Download/MT_Extractor/<AppName>_modified_signed.apk
+                // Step 3: Save to Download/MT_Extractor/<AppName>_<outputSuffix>.apk
                 val safeName = ApkUtils.sanitizeFileName(appName)
-                val outFileName = "${safeName}_modified_signed.apk"
+                val outFileName = "${safeName}_$outputSuffix.apk"
                 val destDir = ApkUtils.getPublicExtractorDir(context)
                 var finalFile = File(destDir, outFileName)
                 var displayPath = finalFile.absolutePath
@@ -210,7 +243,8 @@ object ApkSignerUtils {
                     savedFile = finalFile,
                     displayPath = displayPath,
                     fileSizeBytes = finalFile.length(),
-                    signatureScheme = scheme
+                    signatureScheme = scheme,
+                    backupPath = backupPath
                 )
             } finally {
                 unsignedFile.delete()
@@ -219,8 +253,180 @@ object ApkSignerUtils {
         }
     }
 
+    suspend fun repackApkAdvanced(
+        sourceApk: File,
+        replacements: Map<String, ByteArray> = emptyMap(),
+        renames: Map<String, String> = emptyMap(),
+        removals: Set<String> = emptySet(),
+        outUnsignedApk: File,
+        compressionLevel: Int = java.util.zip.Deflater.DEFAULT_COMPRESSION
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val normReplacements = replacements.mapKeys { it.key.replace('\\', '/').trimStart('/') }
+            val normRenames = renames.mapKeys { it.key.replace('\\', '/').trimStart('/') }
+                .mapValues { it.value.replace('\\', '/').trimStart('/') }
+            val normRemovals = removals.map { it.replace('\\', '/').trimStart('/') }.toSet()
+            val writtenNames = mutableSetOf<String>()
+            val tempOut = File(outUnsignedApk.parentFile, ".unsigned_${System.nanoTime()}.apk")
+
+            try {
+                ZipFile(sourceApk).use { zip ->
+                    ZipOutputStream(BufferedOutputStream(FileOutputStream(tempOut), IO_BUFFER_SIZE)).use { zos ->
+                        zos.setLevel(compressionLevel)
+                        var currentOffset = 0L
+                        val entries = zip.entries()
+                        while (entries.hasMoreElements()) {
+                            val srcEntry = entries.nextElement()
+                            val normName = srcEntry.name.replace('\\', '/').trimStart('/')
+
+                            if (isOldSignatureEntry(normName)) continue
+                            if (normName in normRemovals) continue
+                            if (srcEntry.isDirectory || normName.endsWith("/")) continue
+
+                            val targetName = normRenames[normName] ?: normName
+                            if (!writtenNames.add(targetName)) continue
+
+                            val dataBytes: ByteArray = if (normName in normReplacements) {
+                                normReplacements.getValue(normName)
+                            } else if (targetName in normReplacements) {
+                                normReplacements.getValue(targetName)
+                            } else {
+                                zip.getInputStream(srcEntry).use { it.readBytes() }
+                            }
+
+                            val useStored = srcEntry.method == ZipEntry.STORED ||
+                                targetName == "resources.arsc" ||
+                                targetName.endsWith(".so")
+                            val newEntry = ZipEntry(targetName)
+                            val nameBytesLen = targetName.toByteArray(Charsets.UTF_8).size
+
+                            if (useStored) {
+                                newEntry.method = ZipEntry.STORED
+                                newEntry.size = dataBytes.size.toLong()
+                                newEntry.compressedSize = dataBytes.size.toLong()
+                                newEntry.crc = CRC32().apply { update(dataBytes) }.value
+
+                                val alignment = if (targetName.endsWith(".so")) 4096 else 4
+                                val headerWithoutExtra = 30L + nameBytesLen
+                                val remainder = ((currentOffset + headerWithoutExtra) % alignment).toInt()
+                                val padBytes = if (remainder == 0) 0 else (alignment - remainder)
+                                if (padBytes > 0) newEntry.extra = ByteArray(padBytes)
+                                zos.putNextEntry(newEntry)
+                                zos.write(dataBytes)
+                                zos.closeEntry()
+                                currentOffset += headerWithoutExtra + padBytes + dataBytes.size
+                            } else {
+                                newEntry.method = ZipEntry.DEFLATED
+                                zos.putNextEntry(newEntry)
+                                zos.write(dataBytes)
+                                zos.closeEntry()
+                                currentOffset += 30L + nameBytesLen + newEntry.compressedSize.coerceAtLeast(0L) + 16L
+                            }
+                        }
+
+                        for ((missingKey, missingBytes) in normReplacements) {
+                            if (writtenNames.add(missingKey)) {
+                                val newEntry = ZipEntry(missingKey).apply { method = ZipEntry.DEFLATED }
+                                zos.putNextEntry(newEntry)
+                                zos.write(missingBytes)
+                                zos.closeEntry()
+                            }
+                        }
+                    }
+                }
+                if (outUnsignedApk.exists()) outUnsignedApk.delete()
+                if (!tempOut.renameTo(outUnsignedApk)) {
+                    tempOut.copyTo(outUnsignedApk, overwrite = true)
+                    tempOut.delete()
+                }
+                outUnsignedApk
+            } catch (e: Exception) {
+                tempOut.delete()
+                throw e
+            }
+        }
+    }
+
+    suspend fun signAndSaveApk(
+        context: Context,
+        unsignedApk: File,
+        sourceApkForBackup: File,
+        appName: String,
+        outputSuffix: String,
+        createBackup: Boolean = true
+    ): Result<SignedApkResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val backupPath = if (createBackup) createBackupIfNeeded(sourceApkForBackup, appName) else null
+            val workDir = File(context.cacheDir, "apk_build").apply { mkdirs() }
+            val signedTempFile = File(workDir, "temp_signed_${System.nanoTime()}.apk")
+            try {
+                signWithApkSig(context, unsignedApk, signedTempFile)
+
+                val safeName = ApkUtils.sanitizeFileName(appName)
+                val outFileName = "${safeName}_$outputSuffix.apk"
+                val destDir = ApkUtils.getPublicExtractorDir(context)
+                var finalFile = File(destDir, outFileName)
+                var displayPath = finalFile.absolutePath
+
+                val directOk = try {
+                    if (!destDir.exists()) destDir.mkdirs()
+                    BufferedInputStream(FileInputStream(signedTempFile), IO_BUFFER_SIZE).use { input ->
+                        BufferedOutputStream(FileOutputStream(finalFile), IO_BUFFER_SIZE).use { output ->
+                            input.copyTo(output, IO_BUFFER_SIZE)
+                        }
+                    }
+                    MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), null, null)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+
+                if (!directOk) {
+                    val fallbackDir = File(
+                        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+                        "MT_Extractor"
+                    ).apply { mkdirs() }
+                    finalFile = File(fallbackDir, outFileName)
+                    signedTempFile.copyTo(finalFile, overwrite = true)
+                    val mediaPath = saveSignedToMediaStore(context, finalFile, outFileName)
+                    displayPath = mediaPath ?: finalFile.absolutePath
+                }
+
+                val scheme = ApkUtils.detectSignatureScheme(finalFile.absolutePath)
+                SignedApkResult(
+                    savedFile = finalFile,
+                    displayPath = displayPath,
+                    fileSizeBytes = finalFile.length(),
+                    signatureScheme = scheme,
+                    backupPath = backupPath
+                )
+            } finally {
+                signedTempFile.delete()
+            }
+        }
+    }
+
+    internal fun createBackupIfNeeded(sourceApk: File, appName: String): String? {
+        return try {
+            val parent = sourceApk.parentFile ?: return null
+            val baseName = ApkUtils.sanitizeFileName(appName)
+            val bakFile = File(parent, "${baseName}.apk.bak")
+            if (!bakFile.exists() && sourceApk.exists()) {
+                BufferedInputStream(FileInputStream(sourceApk), IO_BUFFER_SIZE).use { input ->
+                    BufferedOutputStream(FileOutputStream(bakFile), IO_BUFFER_SIZE).use { output ->
+                        input.copyTo(output, IO_BUFFER_SIZE)
+                    }
+                }
+            }
+            if (bakFile.exists()) bakFile.absolutePath else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun signWithApkSig(context: Context, inputUnsigned: File, outputSigned: File) {
-        val (privateKey, cert) = getOrCreateDebugSigningIdentity(context)
+        val (privateKey, cert) = AppPrefs.loadCustomSigningIdentity(context)
+            ?: getOrCreateDebugSigningIdentity(context)
         val signerConfig = ApkSigner.SignerConfig.Builder(
             KEY_ALIAS,
             privateKey,

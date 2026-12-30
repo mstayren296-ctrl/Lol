@@ -11,4 +11,9 @@
         android:icon="@drawable/ic_refresh"
         android:title="@string/refresh_apps_desc"
         app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_settings"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/action_settings"
+        app:showAsAction="ifRoom" />
 </menu>

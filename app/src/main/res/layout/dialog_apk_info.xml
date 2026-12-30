@@ -90,6 +90,15 @@
             </LinearLayout>
 
             <ImageButton
+                android:id="@+id/btnDialogShare"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_share"
+                android:src="@drawable/ic_share"
+                app:tint="@color/md_theme_primary" />
+
+            <ImageButton
                 android:id="@+id/btnDialogClose"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -386,56 +395,79 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Bottom Action Buttons -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnExtractShare"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="16dp"
-            android:letterSpacing="0.04"
-            android:text="@string/action_share"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            app:cornerRadius="12dp"
-            app:icon="@drawable/ic_share"
-            app:iconGravity="textStart" />
-
+        <!-- Bottom 3 Action Buttons: CLONE, VIEW, INSTALL -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="16dp"
             android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFunctionApk"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/action_function"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_settings"
+                app:iconGravity="textStart"
+                app:iconPadding="3dp"
+                app:iconSize="15dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnViewApk"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_marginEnd="6dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
                 android:layout_weight="1"
-                android:letterSpacing="0.04"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
                 android:text="@string/action_view"
-                android:textSize="13sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold"
                 app:cornerRadius="12dp"
                 app:icon="@drawable/ic_view_archive"
-                app:iconGravity="textStart" />
+                app:iconGravity="textStart"
+                app:iconPadding="4dp"
+                app:iconSize="16dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnInstallApk"
                 style="@style/Widget.Material3.Button"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
-                android:letterSpacing="0.04"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
                 android:text="@string/action_install"
-                android:textSize="13sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold"
                 app:cornerRadius="12dp"
                 app:icon="@drawable/ic_install"
-                app:iconGravity="textStart" />
+                app:iconGravity="textStart"
+                app:iconPadding="4dp"
+                app:iconSize="16dp" />
         </LinearLayout>
 
     </LinearLayout>

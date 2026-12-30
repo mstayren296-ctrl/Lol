@@ -19,6 +19,7 @@ import java.util.regex.Pattern
 enum class EditorSyntax {
     XML,
     SMALI,
+    JAVA,
     JSON,
     PROPERTIES,
     PLAIN
@@ -33,12 +34,12 @@ object EditorSyntaxHighlighter {
     fun createColorScheme(isDark: Boolean): EditorColorScheme {
         return EditorColorScheme().apply {
             if (isDark) {
-                setColor(EditorColorScheme.WHOLE_BACKGROUND, 0xFF0E1417.toInt())
-                setColor(EditorColorScheme.CURRENT_LINE, 0xFF18242A.toInt())
-                setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, 0xFF121A1F.toInt())
-                setColor(EditorColorScheme.LINE_NUMBER, 0xFF6B818C.toInt())
+                setColor(EditorColorScheme.WHOLE_BACKGROUND, 0xFF000000.toInt())
+                setColor(EditorColorScheme.CURRENT_LINE, 0xFF0F181D.toInt())
+                setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, 0xFF05080A.toInt())
+                setColor(EditorColorScheme.LINE_NUMBER, 0xFF5D727C.toInt())
                 setColor(EditorColorScheme.LINE_NUMBER_CURRENT, 0xFF6DD3E3.toInt())
-                setColor(EditorColorScheme.LINE_DIVIDER, 0xFF233037.toInt())
+                setColor(EditorColorScheme.LINE_DIVIDER, 0xFF1A242A.toInt())
                 setColor(EditorColorScheme.TEXT_NORMAL, 0xFFE2E9EC.toInt())
                 setColor(EditorColorScheme.SELECTION_INSERT, 0xFF6DD3E3.toInt())
                 setColor(EditorColorScheme.SELECTION_HANDLE, 0xFF6DD3E3.toInt())
@@ -137,6 +138,13 @@ object EditorSyntaxHighlighter {
                 Pattern.compile("\"(\\\\.|[^\"\\\\])*\"") to EditorColorScheme.ATTRIBUTE_VALUE,
                 Pattern.compile("\\b(true|false|null)\\b") to EditorColorScheme.KEYWORD,
                 Pattern.compile("-?\\b[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?\\b") to EditorColorScheme.OPERATOR
+            )
+            EditorSyntax.JAVA -> listOf(
+                Pattern.compile("//.*|/\\*.*?\\*/") to EditorColorScheme.COMMENT,
+                Pattern.compile("\"(\\\\.|[^\"\\\\])*\"|'[^']*'") to EditorColorScheme.LITERAL,
+                Pattern.compile("@[a-zA-Z0-9_]+") to EditorColorScheme.OPERATOR,
+                Pattern.compile("\\b(package|import|public|private|protected|static|final|abstract|class|interface|enum|extends|implements|new|return|if|else|for|while|do|switch|case|default|break|continue|try|catch|finally|throw|throws|void|boolean|byte|short|int|long|float|double|char|true|false|null|this|super|instanceof|synchronized|volatile|transient|native)\\b") to EditorColorScheme.KEYWORD,
+                Pattern.compile("\\b[0-9]+(\\.[0-9]+)?[lLfFdD]?\\b") to EditorColorScheme.FUNCTION_NAME
             )
             EditorSyntax.PROPERTIES -> listOf(
                 Pattern.compile("^[#!].*", Pattern.MULTILINE) to EditorColorScheme.COMMENT,

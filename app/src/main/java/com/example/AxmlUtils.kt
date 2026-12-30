@@ -1,5 +1,6 @@
 package com.example
 
+import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlAttribute
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
 import com.reandroid.arsc.chunk.xml.ResXmlElement
@@ -439,5 +440,122 @@ object AxmlUtils {
             .replace("<", "&lt;")
             .replace(">", "&gt;")
             .replace("\"", "&quot;")
+    }
+
+    /**
+     * Safely patches binary AndroidManifest.xml for App Cloning:
+     * - Updates manifest @package
+     * - Updates application @android:label directly to [newAppName]
+     * - Rewrites provider @android:authorities prefixed with [oldPackageName] to avoid
+     *   INSTALL_FAILED_CONFLICTING_PROVIDER when installed alongside the original app.
+     */
+    fun patchManifestForClone(
+        binaryManifestBytes: ByteArray,
+        oldPackageName: String,
+        newPackageName: String,
+        newAppName: String
+    ): Result<ByteArray> = runCatching {
+        val manifest = AndroidManifestBlock()
+        manifest.readBytes(ByteArrayInputStream(binaryManifestBytes))
+
+        val oldPkg = oldPackageName.ifBlank { manifest.packageName.orEmpty() }
+        if (newPackageName.isNotBlank()) {
+            manifest.packageName = newPackageName.trim()
+        }
+
+        val appElement = manifest.applicationElement
+        if (appElement != null) {
+            if (newAppName.isNotBlank()) {
+                val labelAttr = appElement.getOrCreateAndroidAttribute("label", AndroidManifestBlock.ID_label)
+                labelAttr.valueAsString = newAppName.trim()
+            }
+
+            // Rewrite conflicting ContentProvider authorities + relative class names
+            val childIt = appElement.getElements()
+            while (childIt.hasNext()) {
+                val child = childIt.next()
+                val tag = child.name.orEmpty()
+
+                // Expand shorthand component names (e.g. ".MainActivity" -> "old.pkg.MainActivity")
+                if (oldPkg.isNotBlank()) {
+                    val nameAttr = child.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                    if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
+                        val raw = nameAttr.valueAsString.orEmpty()
+                        if (raw.startsWith(".")) {
+                            nameAttr.valueAsString = oldPkg + raw
+                        }
+                    }
+                }
+
+                // Rewrite provider authorities to prevent INSTALL_FAILED_CONFLICTING_PROVIDER
+                if (tag == "provider" && oldPkg.isNotBlank() && newPackageName.isNotBlank()) {
+                    val authAttr = child.searchAttributeByResourceId(AndroidManifestBlock.ID_authorities)
+                    if (authAttr != null && authAttr.valueType == ValueType.STRING) {
+                        val rawAuth = authAttr.valueAsString.orEmpty()
+                        val updatedAuth = rawAuth.split(";").joinToString(";") { part ->
+                            val trimmed = part.trim()
+                            when {
+                                trimmed == oldPkg -> newPackageName
+                                trimmed.startsWith("$oldPkg.") -> newPackageName + trimmed.removePrefix(oldPkg)
+                                else -> "$newPackageName.$trimmed"
+                            }
+                        }
+                        authAttr.valueAsString = updatedAuth
+                    }
+                }
+            }
+
+            // Also expand application android:name if shorthand (e.g. ".MyApp")
+            if (oldPkg.isNotBlank()) {
+                val appNameAttr = appElement.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                if (appNameAttr != null && appNameAttr.valueType == ValueType.STRING) {
+                    val raw = appNameAttr.valueAsString.orEmpty()
+                    if (raw.startsWith(".")) {
+                        appNameAttr.valueAsString = oldPkg + raw
+                    }
+                }
+            }
+        }
+
+        // Rewrite custom <permission> and matching <uses-permission> names prefixed with oldPackageName
+        // to avoid INSTALL_FAILED_DUPLICATE_PERMISSION / conflict errors when installed alongside the original.
+        if (oldPkg.isNotBlank() && newPackageName.isNotBlank()) {
+            val manifestEl = manifest.manifestElement
+            if (manifestEl != null) {
+                val renamedPermissions = mutableSetOf<String>()
+                val permPassIt = manifestEl.getElements()
+                while (permPassIt.hasNext()) {
+                    val el = permPassIt.next()
+                    if (el.name == "permission") {
+                        val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                        if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
+                            val rawPerm = nameAttr.valueAsString.orEmpty()
+                            if (rawPerm.startsWith("$oldPkg.")) {
+                                renamedPermissions.add(rawPerm)
+                                nameAttr.valueAsString = newPackageName + rawPerm.removePrefix(oldPkg)
+                            }
+                        }
+                    }
+                }
+                if (renamedPermissions.isNotEmpty()) {
+                    val usesPassIt = manifestEl.getElements()
+                    while (usesPassIt.hasNext()) {
+                        val el = usesPassIt.next()
+                        if (el.name == "uses-permission" || el.name == "uses-permission-sdk-23") {
+                            val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                            if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
+                                val rawPerm = nameAttr.valueAsString.orEmpty()
+                                if (rawPerm in renamedPermissions) {
+                                    nameAttr.valueAsString = newPackageName + rawPerm.removePrefix(oldPkg)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        manifest.refresh()
+        manifest.bytes
     }
 }

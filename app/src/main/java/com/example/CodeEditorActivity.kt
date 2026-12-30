@@ -50,10 +50,14 @@ class CodeEditorActivity : AppCompatActivity() {
     private var originalDexPath: String = ""
     private var classDescriptor: String = ""
     private var displayTitle: String = ""
+    private var initialSearchQuery: String = ""
 
     private var isModified: Boolean = false
     private var isInitialLoadDone: Boolean = false
     private var wordWrapEnabled: Boolean = false
+    private var isShowingJavaPreview: Boolean = false
+    private var cachedSmaliText: String = ""
+    private var cachedJavaText: String? = null
     private var progressDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +76,7 @@ class CodeEditorActivity : AppCompatActivity() {
         classDescriptor = intent.getStringExtra(EXTRA_CLASS_DESCRIPTOR).orEmpty()
         displayTitle = intent.getStringExtra(EXTRA_DISPLAY_TITLE).orEmpty()
             .ifBlank { entryPath.substringAfterLast('/') }
+        initialSearchQuery = intent.getStringExtra(EXTRA_INITIAL_SEARCH_QUERY).orEmpty()
 
         applyWindowInsets()
         setupToolbar()
@@ -127,6 +132,14 @@ class CodeEditorActivity : AppCompatActivity() {
         }
 
         binding.btnSaveBuildApk.setOnClickListener { saveAndBuildSignedApk() }
+
+        if (mode == MODE_SMALI && originalDexPath.isNotBlank() && classDescriptor.isNotBlank()) {
+            binding.btnToggleJava.visibility = View.VISIBLE
+            binding.btnToggleJava.setText(R.string.toggle_java)
+            binding.btnToggleJava.setOnClickListener { toggleSmaliJavaView() }
+        } else {
+            binding.btnToggleJava.visibility = View.GONE
+        }
     }
 
     private fun setupEditor() {
@@ -144,7 +157,7 @@ class CodeEditorActivity : AppCompatActivity() {
             colorScheme = EditorSyntaxHighlighter.createColorScheme(isDark)
             setEditorLanguage(EditorSyntaxHighlighter.createLanguage(syntax))
             subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
-                if (isInitialLoadDone && !isModified) {
+                if (isInitialLoadDone && !isShowingJavaPreview && !isModified) {
                     isModified = true
                     binding.tvDirtyIndicator.text = "● Modified"
                     binding.tvDirtyIndicator.visibility = View.VISIBLE
@@ -265,15 +278,86 @@ class CodeEditorActivity : AppCompatActivity() {
                 val f = File(contentFilePath)
                 if (f.exists()) f.readText(Charsets.UTF_8) else ""
             }
+            if (mode == MODE_SMALI) {
+                cachedSmaliText = loadedText
+            }
             binding.codeEditor.setText(loadedText)
             isInitialLoadDone = true
             isModified = false
             binding.tvDirtyIndicator.visibility = View.INVISIBLE
+
+            if (initialSearchQuery.isNotBlank()) {
+                binding.layoutFindBar.visibility = View.VISIBLE
+                binding.etFindQuery.setText(initialSearchQuery)
+                binding.codeEditor.searcher.search(
+                    initialSearchQuery,
+                    EditorSearcher.SearchOptions(true, false)
+                )
+                binding.codeEditor.searcher.gotoNext()
+            }
         }
     }
 
+    private fun toggleSmaliJavaView() {
+        if (!isShowingJavaPreview) {
+            // Switching SMALI -> JAVA (read-only CFR preview)
+            cachedSmaliText = binding.codeEditor.text.toString()
+            val existingJava = cachedJavaText
+            if (existingJava != null) {
+                applyJavaPreview(existingJava)
+                return
+            }
+
+            showProgressDialog(getString(R.string.mode_java), getString(R.string.decompiling_java))
+            lifecycleScope.launch {
+                val result = DexUtils.decompileClassToJavaCfr(
+                    dexFile = File(originalDexPath),
+                    classDescriptor = classDescriptor,
+                    cacheDir = cacheDir
+                )
+                dismissProgressDialog()
+                result.onSuccess { javaCode ->
+                    cachedJavaText = javaCode
+                    applyJavaPreview(javaCode)
+                }.onFailure { err ->
+                    MaterialAlertDialogBuilder(this@CodeEditorActivity)
+                        .setTitle("Java Decompile Failed")
+                        .setMessage(err.localizedMessage ?: "CFR could not decompile this class to Java.")
+                        .setPositiveButton(R.string.action_ok, null)
+                        .show()
+                }
+            }
+        } else {
+            // Switching JAVA -> SMALI (restore editable Smali buffer)
+            isShowingJavaPreview = false
+            isInitialLoadDone = false
+            binding.codeEditor.isEditable = true
+            binding.codeEditor.setEditorLanguage(EditorSyntaxHighlighter.createLanguage(EditorSyntax.SMALI))
+            binding.codeEditor.setText(cachedSmaliText)
+            isInitialLoadDone = true
+            binding.tvEditorModeBadge.setText(R.string.mode_smali)
+            binding.btnToggleJava.setText(R.string.toggle_java)
+            binding.btnSaveBuildApk.isEnabled = true
+            binding.symbolBarScroll.visibility = View.VISIBLE
+            binding.tvDirtyIndicator.visibility = if (isModified) View.VISIBLE else View.INVISIBLE
+        }
+    }
+
+    private fun applyJavaPreview(javaCode: String) {
+        isShowingJavaPreview = true
+        isInitialLoadDone = false
+        binding.codeEditor.setEditorLanguage(EditorSyntaxHighlighter.createLanguage(EditorSyntax.JAVA))
+        binding.codeEditor.setText(javaCode)
+        binding.codeEditor.isEditable = false
+        isInitialLoadDone = true
+        binding.tvEditorModeBadge.setText(R.string.mode_java)
+        binding.btnToggleJava.setText(R.string.toggle_smali)
+        binding.btnSaveBuildApk.isEnabled = false
+        binding.symbolBarScroll.visibility = View.GONE
+    }
+
     private fun saveAndBuildSignedApk() {
-        val editedText = binding.codeEditor.text.toString()
+        val editedText = if (isShowingJavaPreview) cachedSmaliText else binding.codeEditor.text.toString()
         val sourceApk = File(apkPath)
         if (!sourceApk.exists()) {
             Toast.makeText(
@@ -346,6 +430,9 @@ class CodeEditorActivity : AppCompatActivity() {
             appendLine("File: ${result.savedFile.name}")
             appendLine("Size: ${ApkUtils.formatSizeDetailed(result.fileSizeBytes)}")
             appendLine("Signature: ${result.signatureScheme}")
+            if (!result.backupPath.isNullOrBlank()) {
+                appendLine("Backup: ${result.backupPath}")
+            }
             append("Path: ${result.displayPath}")
         }
 
@@ -458,6 +545,7 @@ class CodeEditorActivity : AppCompatActivity() {
         const val EXTRA_ORIGINAL_DEX_PATH = "extra_original_dex_path"
         const val EXTRA_CLASS_DESCRIPTOR = "extra_class_descriptor"
         const val EXTRA_DISPLAY_TITLE = "extra_display_title"
+        const val EXTRA_INITIAL_SEARCH_QUERY = "extra_initial_search_query"
 
         const val MODE_TEXT = "text"
         const val MODE_AXML = "axml"

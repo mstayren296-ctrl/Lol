@@ -2,8 +2,13 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_global_search"
+        android:icon="@drawable/ic_search"
+        android:title="@string/action_global_search"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/action_extract_all"
         android:icon="@drawable/ic_extract_all"
         android:title="@string/action_extract_all"
-        app:showAsAction="always|withText" />
+        app:showAsAction="ifRoom|withText" />
 </menu>

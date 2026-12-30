@@ -118,6 +118,8 @@ dependencies {
   implementation(libs.smali.assembler)
   implementation(libs.arsclib)
   implementation(libs.bcpkix.jdk18on)
+  implementation(libs.cfr)
+  implementation(libs.dex2jar.translator)
   // implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
   // implementation(libs.androidx.camera.core)

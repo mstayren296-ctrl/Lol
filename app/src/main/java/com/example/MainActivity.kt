@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
@@ -27,11 +28,21 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.databinding.ActivityMainBinding
+import com.example.databinding.BottomSheetApkFunctionsBinding
 import com.example.databinding.DialogApkInfoBinding
+import com.example.databinding.DialogBuildSuccessBinding
 import com.example.databinding.DialogProgressBinding
+import com.example.databinding.DialogSettingsBinding
+import com.example.databinding.DialogXmlBatchReplaceBinding
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.DecimalFormat
 import java.util.Locale
+import java.util.zip.ZipFile
 
 class MainActivity : AppCompatActivity() {
 
@@ -45,6 +56,8 @@ class MainActivity : AppCompatActivity() {
 
     private var pendingExtractApp: AppItem? = null
     private var progressDialog: AlertDialog? = null
+    private var pendingKeystoreUri: Uri? = null
+    private var activeSettingsBinding: DialogSettingsBinding? = null
 
     private val legacyStoragePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -59,7 +72,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val keystorePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            pendingKeystoreUri = uri
+            val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "keystore.jks"
+            activeSettingsBinding?.let { sb ->
+                sb.layoutCustomKsFields.visibility = View.VISIBLE
+                sb.tvPickedKsName.text = name
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppPrefs.applySavedTheme(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -95,6 +122,10 @@ class MainActivity : AppCompatActivity() {
                         if (sortBySize) R.string.sort_by_size else R.string.sort_by_name
                     )
                     applyFilters()
+                    true
+                }
+                R.id.action_settings -> {
+                    showSettingsDialog()
                     true
                 }
                 else -> false
@@ -261,9 +292,10 @@ class MainActivity : AppCompatActivity() {
             copyToClipboard("apk_path", info.displayPath, R.string.toast_copied_path)
         }
         dialogBinding.btnDialogClose.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnDialogShare.setOnClickListener { shareApk(info) }
 
-        dialogBinding.btnExtractShare.setOnClickListener {
-            shareApk(info)
+        dialogBinding.btnFunctionApk.setOnClickListener {
+            showApkFunctionsSheet(info)
         }
 
         dialogBinding.btnViewApk.setOnClickListener {
@@ -385,7 +417,382 @@ class MainActivity : AppCompatActivity() {
         progressDialog = null
     }
 
+    private fun showSettingsDialog() {
+        pendingKeystoreUri = null
+        val sb = DialogSettingsBinding.inflate(LayoutInflater.from(this))
+        activeSettingsBinding = sb
+
+        // Theme radio state
+        when (AppPrefs.getThemeMode(this)) {
+            AppPrefs.THEME_LIGHT -> sb.rbThemeLight.isChecked = true
+            AppPrefs.THEME_AMOLED_DARK -> sb.rbThemeAmoled.isChecked = true
+            else -> sb.rbThemeSystem.isChecked = true
+        }
+
+        sb.rgThemeMode.setOnCheckedChangeListener { _, checkedId ->
+            val selected = when (checkedId) {
+                R.id.rbThemeLight -> AppPrefs.THEME_LIGHT
+                R.id.rbThemeAmoled -> AppPrefs.THEME_AMOLED_DARK
+                else -> AppPrefs.THEME_SYSTEM
+            }
+            if (selected != AppPrefs.getThemeMode(this)) {
+                AppPrefs.setThemeMode(this, selected)
+            }
+        }
+
+        fun refreshKeystoreStatus() {
+            if (AppPrefs.isUsingCustomKeystore(this)) {
+                sb.tvKeystoreStatus.text = getString(
+                    R.string.settings_keystore_custom,
+                    AppPrefs.getCustomKeystoreDisplayName(this)
+                )
+                sb.btnResetKeystore.visibility = View.VISIBLE
+            } else {
+                sb.tvKeystoreStatus.setText(R.string.settings_keystore_builtin)
+                sb.btnResetKeystore.visibility = View.GONE
+            }
+        }
+        refreshKeystoreStatus()
+
+        sb.btnPickKeystore.setOnClickListener {
+            keystorePickerLauncher.launch(arrayOf("*/*"))
+        }
+
+        sb.btnSaveKeystore.setOnClickListener {
+            val uri = pendingKeystoreUri ?: return@setOnClickListener
+            val alias = sb.etKsAlias.text?.toString()?.trim().orEmpty()
+            val storePass = sb.etKsStorePass.text?.toString().orEmpty()
+            val keyPass = sb.etKsKeyPass.text?.toString().orEmpty()
+            val displayName = sb.tvPickedKsName.text?.toString().orEmpty().ifBlank { "custom.jks" }
+
+            val importResult = AppPrefs.importAndValidateKeystore(
+                context = this,
+                sourceUri = uri,
+                displayName = displayName,
+                alias = alias,
+                storePassword = storePass,
+                keyPassword = keyPass
+            )
+            importResult.onSuccess {
+                Toast.makeText(this, R.string.settings_ks_saved, Toast.LENGTH_SHORT).show()
+                sb.layoutCustomKsFields.visibility = View.GONE
+                sb.etKsStorePass.text?.clear()
+                sb.etKsKeyPass.text?.clear()
+                pendingKeystoreUri = null
+                refreshKeystoreStatus()
+            }.onFailure { err ->
+                Toast.makeText(
+                    this,
+                    err.localizedMessage ?: "Invalid keystore or password.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        sb.btnResetKeystore.setOnClickListener {
+            AppPrefs.clearCustomKeystore(this)
+            refreshKeystoreStatus()
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.settings_title)
+            .setView(sb.root)
+            .setPositiveButton(R.string.action_done, null)
+            .create()
+        dialog.setOnDismissListener {
+            activeSettingsBinding = null
+            pendingKeystoreUri = null
+        }
+        dialog.show()
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun showApkFunctionsSheet(info: ExtractedApkInfo) {
+        val sheet = BottomSheetDialog(this)
+        val fb = BottomSheetApkFunctionsBinding.inflate(LayoutInflater.from(this))
+        sheet.setContentView(fb.root)
+        fb.tvFunctionSubtitle.text = info.savedFile.name
+
+        fb.fnSignApk.setOnClickListener {
+            sheet.dismiss()
+            runSignApk(info)
+        }
+        fb.fnCloneApk.setOnClickListener {
+            sheet.dismiss()
+            val intent = Intent(this, AppClonerActivity::class.java).apply {
+                putExtra(AppClonerActivity.EXTRA_APK_PATH, info.savedFile.absolutePath)
+                putExtra(AppClonerActivity.EXTRA_APP_NAME, info.app.appName)
+                putExtra(AppClonerActivity.EXTRA_PACKAGE_NAME, info.app.packageName)
+                putExtra(AppClonerActivity.EXTRA_IS_SPLIT_BUNDLE, info.isBundle)
+            }
+            startActivity(intent)
+        }
+        fb.fnOptimizeApk.setOnClickListener {
+            sheet.dismiss()
+            runOptimizeApk(info)
+        }
+        fb.fnDexRedivision.setOnClickListener {
+            sheet.dismiss()
+            runDexRedivision(info)
+        }
+        fb.fnResourcesMinify.setOnClickListener {
+            sheet.dismiss()
+            runResourcesMinification(info)
+        }
+        fb.fnXmlBatchReplace.setOnClickListener {
+            sheet.dismiss()
+            showXmlBatchReplaceDialog(info)
+        }
+        fb.fnXmlTranslation.setOnClickListener {
+            sheet.dismiss()
+            openXmlTranslationMode(info)
+        }
+
+        sheet.show()
+    }
+
+    private suspend fun resolveSingleApkForFunction(info: ExtractedApkInfo): File = withContext(Dispatchers.IO) {
+        if (!info.isBundle) return@withContext info.savedFile
+        val workDir = File(cacheDir, "fn_work").apply { mkdirs() }
+        ZipFile(info.savedFile).use { zip ->
+            val baseEntry = zip.getEntry("base.apk")
+                ?: error("base.apk not found inside split APK bundle.")
+            val outFile = File(workDir, "${info.savedFile.nameWithoutExtension}_base.apk")
+            if (!outFile.exists() || outFile.length() != baseEntry.size) {
+                zip.getInputStream(baseEntry).use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            outFile
+        }
+    }
+
+    private fun runSignApk(info: ExtractedApkInfo) {
+        showProgressDialog(getString(R.string.fn_sign_apk), getString(R.string.fn_signing))
+        lifecycleScope.launch {
+            val result = runCatching {
+                val target = resolveSingleApkForFunction(info)
+                ApkOptimizerUtils.signApkDirectly(this@MainActivity, target, info.app.appName).getOrThrow()
+            }
+            dismissProgressDialog()
+            result.onSuccess { signed ->
+                showFunctionSuccessDialog(signed, null)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Sign Failed", err.localizedMessage)
+            }
+        }
+    }
+
+    private fun runOptimizeApk(info: ExtractedApkInfo) {
+        showProgressDialog(getString(R.string.fn_optimize_apk), getString(R.string.fn_optimizing))
+        lifecycleScope.launch {
+            val result = runCatching {
+                val target = resolveSingleApkForFunction(info)
+                ApkOptimizerUtils.optimizeApk(this@MainActivity, target, info.app.appName).getOrThrow()
+            }
+            dismissProgressDialog()
+            result.onSuccess { res ->
+                val diff = res.originalSizeBytes - res.optimizedSizeBytes
+                val pct = if (res.originalSizeBytes > 0) (diff * 100.0 / res.originalSizeBytes) else 0.0
+                val summary = "Original: ${ApkUtils.formatSizeDetailed(res.originalSizeBytes)}\n" +
+                    "Optimized: ${ApkUtils.formatSizeDetailed(res.optimizedSizeBytes)} (${DecimalFormat("0.0").format(pct)}% saved)"
+                showFunctionSuccessDialog(res.signed, summary)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Optimize Failed", err.localizedMessage)
+            }
+        }
+    }
+
+    private fun runDexRedivision(info: ExtractedApkInfo) {
+        showProgressDialog(getString(R.string.fn_dex_redivision), getString(R.string.fn_redividing))
+        lifecycleScope.launch {
+            val result = runCatching {
+                val target = resolveSingleApkForFunction(info)
+                ApkOptimizerUtils.redivideDexInApk(this@MainActivity, target, info.app.appName).getOrThrow()
+            }
+            dismissProgressDialog()
+            result.onSuccess { res ->
+                val summary = "DEX Files: ${res.originalDexCount} → ${res.newDexCount}\nTotal Classes: %,d".format(res.totalClassCount)
+                showFunctionSuccessDialog(res.signed, summary)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Dex Redivision Failed", err.localizedMessage)
+            }
+        }
+    }
+
+    private fun runResourcesMinification(info: ExtractedApkInfo) {
+        showProgressDialog(getString(R.string.fn_resources_minify), getString(R.string.fn_minifying))
+        lifecycleScope.launch {
+            val result = runCatching {
+                val target = resolveSingleApkForFunction(info)
+                ApkOptimizerUtils.minifyResourcesInApk(this@MainActivity, target, info.app.appName).getOrThrow()
+            }
+            dismissProgressDialog()
+            result.onSuccess { res ->
+                val diff = res.originalSizeBytes - res.minifiedSizeBytes
+                val pct = if (res.originalSizeBytes > 0) (diff * 100.0 / res.originalSizeBytes) else 0.0
+                val summary = "Shortened Paths: ${res.shortenedCount}\n" +
+                    "Size: ${ApkUtils.formatSizeDetailed(res.originalSizeBytes)} → ${ApkUtils.formatSizeDetailed(res.minifiedSizeBytes)} (${DecimalFormat("0.0").format(pct)}% saved)"
+                showFunctionSuccessDialog(res.signed, summary)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Minification Failed", err.localizedMessage)
+            }
+        }
+    }
+
+    private fun showXmlBatchReplaceDialog(info: ExtractedApkInfo) {
+        val db = DialogXmlBatchReplaceBinding.inflate(LayoutInflater.from(this))
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.fn_xml_batch_replace)
+            .setView(db.root)
+            .setPositiveButton(R.string.xml_batch_apply) { _, _ ->
+                val find = db.etBatchFind.text?.toString().orEmpty()
+                val replace = db.etBatchReplace.text?.toString().orEmpty()
+                val ignoreCase = db.cbBatchIgnoreCase.isChecked
+                if (find.isEmpty()) {
+                    Toast.makeText(this, "Enter text to find.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                showProgressDialog(getString(R.string.fn_xml_batch_replace), getString(R.string.fn_xml_replacing))
+                lifecycleScope.launch {
+                    val result = runCatching {
+                        val target = resolveSingleApkForFunction(info)
+                        ApkOptimizerUtils.xmlBatchReplaceInApk(
+                            context = this@MainActivity,
+                            sourceApk = target,
+                            appName = info.app.appName,
+                            findText = find,
+                            replaceText = replace,
+                            ignoreCase = ignoreCase
+                        ).getOrThrow()
+                    }
+                    dismissProgressDialog()
+                    result.onSuccess { res ->
+                        val summary = "Modified XML Files: ${res.modifiedFilesCount}\nTotal Replacements: ${res.totalReplacements}"
+                        showFunctionSuccessDialog(res.signed, summary)
+                    }.onFailure { err ->
+                        showFunctionErrorDialog("Batch Replace Failed", err.localizedMessage)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun openXmlTranslationMode(info: ExtractedApkInfo) {
+        showProgressDialog(getString(R.string.fn_xml_translation), info.app.appName)
+        lifecycleScope.launch {
+            val targetResult = runCatching { resolveSingleApkForFunction(info) }
+            dismissProgressDialog()
+            targetResult.onSuccess { targetApk ->
+                val intent = Intent(this@MainActivity, XmlTranslationActivity::class.java).apply {
+                    putExtra(XmlTranslationActivity.EXTRA_APK_PATH, targetApk.absolutePath)
+                    putExtra(XmlTranslationActivity.EXTRA_APP_NAME, info.app.appName)
+                }
+                startActivity(intent)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Cannot Open Translator", err.localizedMessage)
+            }
+        }
+    }
+
+    private fun showFunctionSuccessDialog(result: SignedApkResult, extraSummary: String?) {
+        val db = DialogBuildSuccessBinding.inflate(LayoutInflater.from(this))
+        db.tvBuildDetails.text = buildString {
+            appendLine("File: ${result.savedFile.name}")
+            if (!extraSummary.isNullOrBlank()) {
+                appendLine(extraSummary)
+            }
+            appendLine("Size: ${ApkUtils.formatSizeDetailed(result.fileSizeBytes)}")
+            appendLine("Signature: ${result.signatureScheme}")
+            if (!result.backupPath.isNullOrBlank()) {
+                appendLine("Backup: ${result.backupPath}")
+            }
+            append("Path: ${result.displayPath}")
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(db.root)
+            .setCancelable(true)
+            .create()
+
+        db.btnBuildShare.setOnClickListener { shareApkFile(result.savedFile) }
+        db.btnBuildInstall.setOnClickListener { installApkFile(result.savedFile) }
+        db.btnBuildDone.setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    private fun showFunctionErrorDialog(title: String, message: String?) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message ?: "Operation failed.")
+            .setPositiveButton(R.string.action_ok, null)
+            .show()
+    }
+
+    private fun shareApkFile(file: File) {
+        try {
+            val uri = ApkUtils.getFileProviderUri(this, file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, file.name)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, file.name))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.toast_no_share_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun installApkFile(file: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.install_unknown_apps_title)
+                .setMessage(R.string.install_unknown_apps_message)
+                .setPositiveButton(R.string.action_open_settings) { _, _ ->
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(this, R.string.toast_no_install_app, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+            return
+        }
+        try {
+            val uri = ApkUtils.getFileProviderUri(this, file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.toast_no_install_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onDestroy() {
+        activeSettingsBinding = null
         dismissProgressDialog()
         super.onDestroy()
     }

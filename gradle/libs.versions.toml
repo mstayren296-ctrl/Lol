@@ -52,6 +52,8 @@ apksig = "9.1.1"
 smali = "3.0.10"
 arsclib = "1.4.0"
 bouncycastle = "1.78.1"
+cfr = "0.152"
+dex2jar = "2.4.39"
 
 
 [libraries]
@@ -120,6 +122,8 @@ smali-baksmali = { group = "com.android.tools.smali", name = "smali-baksmali", v
 smali-assembler = { group = "com.android.tools.smali", name = "smali", version.ref = "smali" }
 arsclib = { group = "io.github.reandroid", name = "ARSCLib", version.ref = "arsclib" }
 bcpkix-jdk18on = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bouncycastle" }
+cfr = { group = "org.benf", name = "cfr", version.ref = "cfr" }
+dex2jar-translator = { group = "de.femtopedia.dex2jar", name = "dex-translator", version.ref = "dex2jar" }
 
 
 [plugins]
