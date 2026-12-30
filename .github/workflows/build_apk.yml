@@ -3,9 +3,13 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,22 +24,44 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Make Gradle wrapper executable
+      - name: Install Android SDK 37.0 & Build-Tools 37.0.0
         run: |
-          if [ -f ./gradlew ]; then
+          SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || {
+            echo "Retrying SDK 37 lookup with preview/beta channel..."
+            PKG_PLAT=$("$SDKMANAGER" --list --include_obsolete --channel=3 | grep -oE 'platforms;android-37(\.[0-9]+)?' | head -n 1)
+            PKG_BT=$("$SDKMANAGER" --list --include_obsolete --channel=3 | grep -oE 'build-tools;37\.[0-9]+\.[0-9]+' | tail -n 1)
+            "$SDKMANAGER" --install "platform-tools" "${PKG_PLAT:-platforms;android-37.0}" "${PKG_BT:-build-tools;37.0.0}"
+          }
+          echo "Installed platforms:"
+          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"
+          echo "Installed build-tools:"
+          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools"
+
+      - name: Set up Gradle 9.3.1 (matches gradle-wrapper.properties)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Prepare Gradle command
+        run: |
+          if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
           fi
 
       - name: Ensure debug keystore exists
         run: |
-          if [ ! -f ./debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore ./debug.keystore \
+          if [ ! -f "$GITHUB_WORKSPACE/debug.keystore" ]; then
+            keytool -genkeypair -noprompt \
+              -keystore "$GITHUB_WORKSPACE/debug.keystore" \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \
@@ -45,40 +71,67 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build Debug APK
+      - name: Prepare Release Signing Keystore
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SECRET_KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -f ./gradlew ]; then
-            ./gradlew :app:assembleDebug --stacktrace
+          if [ -n "$SECRET_KEYSTORE_B64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "$SECRET_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/my-upload-key.jks"
+            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using RELEASE_KEYSTORE_BASE64 secret."
+          elif [ -n "$SECRET_KEYSTORE_PATH" ] && [ -f "$SECRET_KEYSTORE_PATH" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "KEYSTORE_PATH=$SECRET_KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using configured KEYSTORE_PATH secret."
           else
-            gradle :app:assembleDebug --stacktrace
+            CI_PASS="$(openssl rand -hex 16)"
+            keytool -genkeypair -noprompt \
+              -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \
+              -storepass "$CI_PASS" \
+              -alias "upload" \
+              -keypass "$CI_PASS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=APK Extractor CI Release,O=APKExtractor,C=US"
+            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "Generated temporary CI release keystore."
           fi
 
-      - name: Build Release APK (when keystore secrets are configured)
-        if: ${{ env.KEYSTORE_PATH != '' }}
-        env:
-          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -f ./gradlew ]; then
-            ./gradlew :app:assembleRelease --stacktrace
-          else
-            gradle :app:assembleRelease --stacktrace
-          fi
+      - name: Build Debug APK
+        run: $GRADLE_CMD :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Build Release APK
+        run: $GRADLE_CMD :app:assembleRelease --no-daemon --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: apk-extractor-debug
           path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Release APK Artifact
-        if: ${{ env.KEYSTORE_PATH != '' }}
-        env:
-          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
         uses: actions/upload-artifact@v4
         with:
           name: apk-extractor-release
           path: app/build/outputs/apk/release/*.apk
-          retention-days: 14
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release (on tags)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
