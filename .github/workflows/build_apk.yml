@@ -2,10 +2,10 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
     tags: [ 'v*' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -25,28 +25,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 37.0 & Build-Tools 37.0.0
-        run: |
-          SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || {
-            echo "Retrying SDK 37 lookup with preview/beta channel..."
-            PKG_PLAT=$("$SDKMANAGER" --list --include_obsolete --channel=3 | grep -oE 'platforms;android-37(\.[0-9]+)?' | head -n 1)
-            PKG_BT=$("$SDKMANAGER" --list --include_obsolete --channel=3 | grep -oE 'build-tools;37\.[0-9]+\.[0-9]+' | tail -n 1)
-            "$SDKMANAGER" --install "platform-tools" "${PKG_PLAT:-platforms;android-37.0}" "${PKG_BT:-build-tools;37.0.0}"
-          }
-          echo "Installed platforms:"
-          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"
-          echo "Installed build-tools:"
-          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools"
-
-      - name: Set up Gradle 9.3.1 (matches gradle-wrapper.properties)
+      - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '8.7'
 
       - name: Prepare Gradle command
         run: |
@@ -71,10 +53,9 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Prepare Release Signing Keystore
+      - name: Prepare Release Keystore (my-upload-key.jks)
         env:
           SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          SECRET_KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
@@ -83,13 +64,8 @@ jobs:
             echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Using RELEASE_KEYSTORE_BASE64 secret."
-          elif [ -n "$SECRET_KEYSTORE_PATH" ] && [ -f "$SECRET_KEYSTORE_PATH" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
-            echo "KEYSTORE_PATH=$SECRET_KEYSTORE_PATH" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Using configured KEYSTORE_PATH secret."
-          else
+            echo "Using release keystore from GitHub Secrets."
+          elif [ ! -f "$GITHUB_WORKSPACE/my-upload-key.jks" ]; then
             CI_PASS="$(openssl rand -hex 16)"
             keytool -genkeypair -noprompt \
               -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \
@@ -99,11 +75,11 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=APK Extractor CI Release,O=APKExtractor,C=US"
+              -dname "CN=APK Extractor Release,O=APKExtractor,C=US"
             echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
-            echo "Generated temporary CI release keystore."
+            echo "Generated temporary CI release keystore (alias: upload)."
           fi
 
       - name: Build Debug APK
@@ -115,23 +91,24 @@ jobs:
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: apk-extractor-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: apk-extractor-release
-          path: app/build/outputs/apk/release/*.apk
+          name: app-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release (on tags)
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Attach Release APK to GitHub Release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest Release APK' }}
+          make_latest: true
+          files: app/build/outputs/apk/release/app-release.apk

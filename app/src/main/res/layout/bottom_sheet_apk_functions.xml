@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="16dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="24dp">
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="24dp">
 
     <TextView
         android:id="@+id/tvFunctionTitle"
@@ -136,8 +140,37 @@
         android:text="@string/fn_xml_translation"
         android:textColor="@color/md_theme_onSurface"
         android:textSize="14sp"
-        app:icon="@drawable/ic_file_xml"
+        app:icon="@drawable/ic_translate"
         app:iconPadding="14dp"
         app:iconTint="@color/md_theme_primary" />
 
-</LinearLayout>
+    <!-- 8. V2.0 Split APK Merger (.apks / .xapk -> .apk) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/fnMergeSplitApk"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:gravity="start|center_vertical"
+        android:text="@string/fn_merge_split_apk"
+        android:textColor="@color/md_theme_onSurface"
+        android:textSize="14sp"
+        app:icon="@drawable/ic_merge"
+        app:iconPadding="14dp"
+        app:iconTint="@color/md_theme_secondary" />
+
+    <!-- 9. V2.0 Full resources.arsc Table Editor -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/fnArscEditor"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:gravity="start|center_vertical"
+        android:text="@string/fn_arsc_editor"
+        android:textColor="@color/md_theme_onSurface"
+        android:textSize="14sp"
+        app:icon="@drawable/ic_table_edit"
+        app:iconPadding="14dp"
+        app:iconTint="@color/md_theme_secondary" />
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

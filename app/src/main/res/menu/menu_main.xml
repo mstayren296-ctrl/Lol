@@ -2,6 +2,16 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_system_storage"
+        android:icon="@drawable/ic_system_storage"
+        android:title="@string/action_system_storage"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_merge_split"
+        android:icon="@drawable/ic_merge"
+        android:title="@string/action_merge_split_picker"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_sort"
         android:icon="@drawable/ic_sort"
         android:title="@string/sort_toggle_desc"
@@ -10,7 +20,7 @@
         android:id="@+id/action_refresh"
         android:icon="@drawable/ic_refresh"
         android:title="@string/refresh_apps_desc"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/action_settings"
         android:icon="@drawable/ic_settings"

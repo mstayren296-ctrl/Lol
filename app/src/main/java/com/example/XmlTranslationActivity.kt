@@ -29,6 +29,8 @@ import com.example.databinding.ItemTranslationRowBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -43,8 +45,11 @@ class XmlTranslationActivity : AppCompatActivity() {
     private var appName: String = ""
 
     private var allEntries: List<ArscStringEntry> = emptyList()
+    private var visibleEntries: List<ArscStringEntry> = emptyList()
     private val translationsMap: MutableMap<String, String> = mutableMapOf()
     private var progressDialog: AlertDialog? = null
+    private var selectedLang: TranslationLangOption = MlKitTranslatorHelper.SUPPORTED_LANGUAGES.first()
+    private var batchTranslateJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -101,6 +106,12 @@ class XmlTranslationActivity : AppCompatActivity() {
         })
 
         binding.btnSaveTranslations.setOnClickListener { saveTranslationsAndSign() }
+        binding.btnPickTargetLang.text = getString(R.string.ai_translate_target_prefix, selectedLang.label)
+        binding.btnPickTargetLang.setOnClickListener { showLanguagePickerDialog() }
+        binding.btnAiTranslateAll.setOnClickListener { startOfflineBatchTranslate() }
+        binding.btnAiStop.setOnClickListener {
+            batchTranslateJob?.cancel()
+        }
     }
 
     private fun loadStrings(apkFile: File) {
@@ -112,6 +123,7 @@ class XmlTranslationActivity : AppCompatActivity() {
             binding.layoutTranslationLoading.visibility = View.GONE
             result.onSuccess { list ->
                 allEntries = list
+                visibleEntries = list
                 adapter.submit(list)
                 binding.recyclerTranslations.visibility = View.VISIBLE
                 updateSubtitleCounts()
@@ -137,7 +149,99 @@ class XmlTranslationActivity : AppCompatActivity() {
                     translationsMap[item.key]?.lowercase(Locale.getDefault())?.contains(q) == true
             }
         }
+        visibleEntries = filtered
         adapter.submit(filtered)
+    }
+
+    private fun showLanguagePickerDialog() {
+        val langs = MlKitTranslatorHelper.SUPPORTED_LANGUAGES
+        val labels = langs.map { it.label }.toTypedArray()
+        var chosenIdx = langs.indexOfFirst { it.code == selectedLang.code }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.ai_translate_pick_lang)
+            .setSingleChoiceItems(labels, chosenIdx) { _, which ->
+                chosenIdx = which
+            }
+            .setPositiveButton(R.string.action_ok) { _, _ ->
+                selectedLang = langs[chosenIdx]
+                binding.btnPickTargetLang.text = getString(R.string.ai_translate_target_prefix, selectedLang.label)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun startOfflineBatchTranslate() {
+        if (batchTranslateJob?.isActive == true) return
+        val targets = visibleEntries.filter { entry ->
+            MlKitTranslatorHelper.isLikelyTranslatableXmlString(entry.originalValue) &&
+                translationsMap[entry.key].isNullOrBlank()
+        }
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "No untranslated XML strings found in current view.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val lang = selectedLang
+        binding.btnAiTranslateAll.isEnabled = false
+        binding.layoutAiProgress.visibility = View.VISIBLE
+        binding.progressAiTranslate.isIndeterminate = true
+        binding.tvAiProgressStatus.text = getString(R.string.ai_translate_downloading, lang.label)
+
+        batchTranslateJob = lifecycleScope.launch {
+            val client = MlKitTranslatorHelper.createClient(lang.code)
+            var translatedCount = 0
+            try {
+                MlKitTranslatorHelper.ensureModelDownloaded(client)
+                binding.progressAiTranslate.isIndeterminate = false
+                binding.progressAiTranslate.max = targets.size
+                binding.progressAiTranslate.progress = 0
+
+                val cache = HashMap<String, String>()
+                targets.forEachIndexed { idx, entry ->
+                    val translated = cache.getOrPut(entry.originalValue) {
+                        MlKitTranslatorHelper.translatePreservingPlaceholders(client, entry.originalValue)
+                    }
+                    if (translated.isNotBlank() && translated != entry.originalValue) {
+                        translationsMap[entry.key] = translated
+                        translatedCount++
+                    }
+                    binding.progressAiTranslate.progress = idx + 1
+                    binding.tvAiProgressStatus.text = getString(
+                        R.string.ai_translate_progress,
+                        idx + 1,
+                        targets.size
+                    )
+                    if ((idx + 1) % 8 == 0 || idx == targets.lastIndex) {
+                        adapter.notifyDataSetChanged()
+                        updateSubtitleCounts()
+                    }
+                }
+                Toast.makeText(
+                    this@XmlTranslationActivity,
+                    getString(R.string.ai_translate_done, translatedCount, lang.label),
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (_: CancellationException) {
+                Toast.makeText(
+                    this@XmlTranslationActivity,
+                    "Stopped ($translatedCount translated).",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } catch (err: Exception) {
+                Toast.makeText(
+                    this@XmlTranslationActivity,
+                    getString(R.string.ai_translate_failed, err.localizedMessage ?: "Model error"),
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                client.close()
+                adapter.notifyDataSetChanged()
+                updateSubtitleCounts()
+                binding.layoutAiProgress.visibility = View.GONE
+                binding.btnAiTranslateAll.isEnabled = true
+                batchTranslateJob = null
+            }
+        }
     }
 
     private fun updateSubtitleCounts() {
@@ -270,6 +374,7 @@ class XmlTranslationActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        batchTranslateJob?.cancel()
         dismissProgressDialog()
         super.onDestroy()
     }

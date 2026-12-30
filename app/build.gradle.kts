@@ -1,23 +1,18 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-
 plugins {
-  alias(libs.plugins.android.application)
-  // alias(libs.plugins.kotlin.compose)
-  alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
+  id("com.android.application")
+  id("org.jetbrains.kotlin.android")
 }
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(37) { minorApiLevel = 0 } }
+  compileSdk = 34
 
   defaultConfig {
     applicationId = "com.aistudio.apkextractor.qkxmvz"
     minSdk = 24
-    targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    targetSdk = 34
+    versionCode = 2
+    versionName = "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -55,11 +50,17 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+
   compileOptions {
     isCoreLibraryDesugaringEnabled = true
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
+
+  kotlinOptions {
+    jvmTarget = "17"
+  }
+
   packaging {
     resources {
       excludes += setOf(
@@ -76,103 +77,66 @@ android {
       )
     }
   }
+
   buildFeatures {
     compose = false
     viewBinding = true
     buildConfig = true
+    aidl = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+    }
+  }
+
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
   }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+configurations.configureEach {
+  resolutionStrategy.eachDependency {
+    if (requested.group == "org.jetbrains.kotlin" && requested.name.startsWith("kotlin-stdlib")) {
+      useVersion("1.9.24")
+      because("Keep Kotlin stdlib aligned with Kotlin 1.9.24 compiler and AGP 8.5.2")
+    }
+  }
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
-
-// Some unused dependencies are commented out below instead of being removed.
-// This makes it easy to add them back in the future if needed.
 dependencies {
-  coreLibraryDesugaring(libs.desugar.jdk.libs)
-  // implementation(platform(libs.androidx.compose.bom))
-  // implementation(platform(libs.firebase.bom))
-  // implementation(libs.accompanist.permissions)
-  implementation(libs.androidx.activity.ktx)
-  implementation(libs.androidx.appcompat)
-  implementation(libs.androidx.constraintlayout)
-  implementation(libs.androidx.coordinatorlayout)
-  implementation(libs.androidx.recyclerview)
-  implementation(libs.material)
-  implementation(libs.sora.editor)
-  implementation(libs.apksig)
-  implementation(libs.smali.dexlib2)
-  implementation(libs.smali.baksmali)
-  implementation(libs.smali.assembler)
-  implementation(libs.arsclib)
-  implementation(libs.bcpkix.jdk18on)
-  implementation(libs.cfr)
-  implementation(libs.dex2jar.translator)
-  // implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
-  // implementation(libs.androidx.compose.material.icons.core)
-  // implementation(libs.androidx.compose.material.icons.extended)
-  // implementation(libs.androidx.compose.material3)
-  // implementation(libs.androidx.compose.ui)
-  // implementation(libs.androidx.compose.ui.graphics)
-  // implementation(libs.androidx.compose.ui.tooling.preview)
-  implementation(libs.androidx.core.ktx)
-  // implementation(libs.androidx.datastore.preferences)
-  // implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.runtime.ktx)
-  // implementation(libs.androidx.lifecycle.viewmodel.compose)
-  // implementation(libs.androidx.navigation.compose)
-  // implementation(libs.androidx.room.ktx)
-  // implementation(libs.androidx.room.runtime)
-  // implementation(libs.coil.compose)
-  // implementation(libs.converter.moshi)
-  // implementation(libs.firebase.ai)
-  // Uncomment to use Firestore:
-  // implementation(libs.firebase.firestore)
+  implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.9.24"))
+  coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
-  // implementation(libs.firebase.appcheck.recaptcha)
-  // implementation(libs.firebase.appcheck.debug)
-  implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
-  // implementation(libs.logging.interceptor)
-  // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
-  // implementation(libs.play.services.location)
-  // implementation(libs.retrofit)
-  // testImplementation(libs.androidx.compose.ui.test.junit4)
-  testImplementation(libs.androidx.core)
-  testImplementation(libs.androidx.junit)
-  testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
-  testImplementation(libs.robolectric)
-  // androidTestImplementation(platform(libs.androidx.compose.bom))
-  // androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-  androidTestImplementation(libs.androidx.espresso.core)
-  androidTestImplementation(libs.androidx.junit)
-  androidTestImplementation(libs.androidx.runner)
-  // debugImplementation(libs.androidx.compose.ui.test.manifest)
-  // debugImplementation(libs.androidx.compose.ui.tooling)
-  // "ksp"(libs.androidx.room.compiler)
-  // "ksp"(libs.moshi.kotlin.codegen)
+  implementation("androidx.core:core-ktx:1.13.1")
+  implementation("androidx.appcompat:appcompat:1.7.0")
+  implementation("androidx.activity:activity-ktx:1.9.2")
+  implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+  implementation("androidx.coordinatorlayout:coordinatorlayout:1.2.0")
+  implementation("androidx.recyclerview:recyclerview:1.3.2")
+  implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+  implementation("com.google.android.material:material:1.12.0")
+
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
+
+  implementation("io.github.Rosemoe.sora-editor:editor:0.23.4")
+  implementation("com.android.tools.build:apksig:8.5.2")
+  implementation("com.android.tools.smali:smali-dexlib2:3.0.10")
+  implementation("com.android.tools.smali:smali-baksmali:3.0.10")
+  implementation("com.android.tools.smali:smali:3.0.10")
+  implementation("io.github.reandroid:ARSCLib:1.4.0")
+  implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+  implementation("org.benf:cfr:0.152")
+  implementation("de.femtopedia.dex2jar:dex-translator:2.4.39")
+
+  // V2.0 VIP-grade open-source libraries
+  implementation("dev.rikka.shizuku:api:13.1.5")
+  implementation("dev.rikka.shizuku:provider:13.1.5")
+  implementation("com.github.topjohnwu.libsu:core:5.2.2")
+  implementation("com.google.mlkit:translate:17.0.3")
+
+  testImplementation("junit:junit:4.13.2")
 }

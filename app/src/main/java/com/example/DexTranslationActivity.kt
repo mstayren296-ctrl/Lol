@@ -27,7 +27,9 @@ import com.example.databinding.DialogBuildSuccessBinding
 import com.example.databinding.DialogProgressBinding
 import com.example.databinding.ItemTranslationRowBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,8 +46,11 @@ class DexTranslationActivity : AppCompatActivity() {
     private var dexFilePath: String = ""
 
     private var allStrings: List<String> = emptyList()
+    private var visibleStrings: List<String> = emptyList()
     private val translationsMap: MutableMap<String, String> = mutableMapOf()
     private var progressDialog: AlertDialog? = null
+    private var selectedLang: TranslationLangOption = MlKitTranslatorHelper.SUPPORTED_LANGUAGES.first()
+    private var batchTranslateJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -103,6 +108,12 @@ class DexTranslationActivity : AppCompatActivity() {
         })
 
         binding.btnSaveTranslations.setOnClickListener { saveTranslationsAndSign() }
+        binding.btnPickTargetLang.text = getString(R.string.ai_translate_target_prefix, selectedLang.label)
+        binding.btnPickTargetLang.setOnClickListener { showLanguagePickerDialog() }
+        binding.btnAiTranslateAll.setOnClickListener { startOfflineBatchTranslate() }
+        binding.btnAiStop.setOnClickListener {
+            batchTranslateJob?.cancel()
+        }
     }
 
     private fun loadStrings(dexFile: File) {
@@ -114,6 +125,7 @@ class DexTranslationActivity : AppCompatActivity() {
             binding.layoutTranslationLoading.visibility = View.GONE
             result.onSuccess { list ->
                 allStrings = list
+                visibleStrings = list
                 adapter.submit(list)
                 binding.recyclerTranslations.visibility = View.VISIBLE
                 updateSubtitleCounts()
@@ -138,7 +150,96 @@ class DexTranslationActivity : AppCompatActivity() {
                     translationsMap[orig]?.lowercase(Locale.getDefault())?.contains(q) == true
             }
         }
+        visibleStrings = filtered
         adapter.submit(filtered)
+    }
+
+    private fun showLanguagePickerDialog() {
+        val langs = MlKitTranslatorHelper.SUPPORTED_LANGUAGES
+        val labels = langs.map { it.label }.toTypedArray()
+        var chosenIdx = langs.indexOfFirst { it.code == selectedLang.code }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.ai_translate_pick_lang)
+            .setSingleChoiceItems(labels, chosenIdx) { _, which ->
+                chosenIdx = which
+            }
+            .setPositiveButton(R.string.action_ok) { _, _ ->
+                selectedLang = langs[chosenIdx]
+                binding.btnPickTargetLang.text = getString(R.string.ai_translate_target_prefix, selectedLang.label)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun startOfflineBatchTranslate() {
+        if (batchTranslateJob?.isActive == true) return
+        val targets = visibleStrings.filter { str ->
+            MlKitTranslatorHelper.isLikelyTranslatableDexString(str) &&
+                translationsMap[str].isNullOrBlank()
+        }
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "No untranslated UI strings found in current DEX view.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val lang = selectedLang
+        binding.btnAiTranslateAll.isEnabled = false
+        binding.layoutAiProgress.visibility = View.VISIBLE
+        binding.progressAiTranslate.isIndeterminate = true
+        binding.tvAiProgressStatus.text = getString(R.string.ai_translate_downloading, lang.label)
+
+        batchTranslateJob = lifecycleScope.launch {
+            val client = MlKitTranslatorHelper.createClient(lang.code)
+            var translatedCount = 0
+            try {
+                MlKitTranslatorHelper.ensureModelDownloaded(client)
+                binding.progressAiTranslate.isIndeterminate = false
+                binding.progressAiTranslate.max = targets.size
+                binding.progressAiTranslate.progress = 0
+
+                targets.forEachIndexed { idx, orig ->
+                    val translated = MlKitTranslatorHelper.translatePreservingPlaceholders(client, orig)
+                    if (translated.isNotBlank() && translated != orig) {
+                        translationsMap[orig] = translated
+                        translatedCount++
+                    }
+                    binding.progressAiTranslate.progress = idx + 1
+                    binding.tvAiProgressStatus.text = getString(
+                        R.string.ai_translate_progress,
+                        idx + 1,
+                        targets.size
+                    )
+                    if ((idx + 1) % 8 == 0 || idx == targets.lastIndex) {
+                        adapter.notifyDataSetChanged()
+                        updateSubtitleCounts()
+                    }
+                }
+                Toast.makeText(
+                    this@DexTranslationActivity,
+                    getString(R.string.ai_translate_done, translatedCount, lang.label),
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (_: CancellationException) {
+                Toast.makeText(
+                    this@DexTranslationActivity,
+                    "Stopped ($translatedCount translated).",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } catch (err: Exception) {
+                Toast.makeText(
+                    this@DexTranslationActivity,
+                    getString(R.string.ai_translate_failed, err.localizedMessage ?: "Model error"),
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                client.close()
+                adapter.notifyDataSetChanged()
+                updateSubtitleCounts()
+                binding.layoutAiProgress.visibility = View.GONE
+                binding.btnAiTranslateAll.isEnabled = true
+                batchTranslateJob = null
+            }
+        }
     }
 
     private fun updateSubtitleCounts() {
@@ -291,6 +392,7 @@ class DexTranslationActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        batchTranslateJob?.cancel()
         dismissProgressDialog()
         super.onDestroy()
     }

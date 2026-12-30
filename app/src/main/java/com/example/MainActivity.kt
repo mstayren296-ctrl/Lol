@@ -85,6 +85,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val splitBundlePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            mergeSplitBundleFromUri(uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         AppPrefs.applySavedTheme(this)
         enableEdgeToEdge()
@@ -112,6 +120,14 @@ class MainActivity : AppCompatActivity() {
     private fun setupToolbar() {
         binding.toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.action_system_storage -> {
+                    startActivity(Intent(this, SystemStorageActivity::class.java))
+                    true
+                }
+                R.id.action_merge_split -> {
+                    splitBundlePickerLauncher.launch(arrayOf("*/*"))
+                    true
+                }
                 R.id.action_refresh -> {
                     loadApps()
                     true
@@ -559,8 +575,75 @@ class MainActivity : AppCompatActivity() {
             sheet.dismiss()
             openXmlTranslationMode(info)
         }
+        fb.fnMergeSplitApk.setOnClickListener {
+            sheet.dismiss()
+            if (info.isBundle) {
+                runMergeSplitApk(info)
+            } else {
+                Toast.makeText(this, R.string.merge_not_split_note, Toast.LENGTH_LONG).show()
+                splitBundlePickerLauncher.launch(arrayOf("*/*"))
+            }
+        }
+        fb.fnArscEditor.setOnClickListener {
+            sheet.dismiss()
+            openArscTableEditor(info)
+        }
 
         sheet.show()
+    }
+
+    private fun runMergeSplitApk(info: ExtractedApkInfo) {
+        showProgressDialog(getString(R.string.fn_merge_split_apk), getString(R.string.fn_merging_splits))
+        lifecycleScope.launch {
+            val result = SplitApkMerger.mergeBundleFileToSingleApk(
+                context = this@MainActivity,
+                bundleFile = info.savedFile,
+                appName = info.app.appName
+            )
+            dismissProgressDialog()
+            result.onSuccess { merged ->
+                val summary = "Merged Parts: ${merged.mergedPartCount}\n" +
+                    merged.partNames.take(5).joinToString(", ") +
+                    if (merged.partNames.size > 5) "…" else ""
+                showFunctionSuccessDialog(merged.signed, summary)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Split Merge Failed", err.localizedMessage)
+            }
+        }
+    }
+
+    private fun mergeSplitBundleFromUri(uri: Uri) {
+        val label = queryDisplayName(uri) ?: "bundle.apks"
+        showProgressDialog(getString(R.string.fn_merge_split_apk), label)
+        lifecycleScope.launch {
+            val result = SplitApkMerger.mergeBundleUriToSingleApk(this@MainActivity, uri)
+            dismissProgressDialog()
+            result.onSuccess { merged ->
+                val summary = "Merged Parts: ${merged.mergedPartCount}\n" +
+                    merged.partNames.take(5).joinToString(", ") +
+                    if (merged.partNames.size > 5) "…" else ""
+                showFunctionSuccessDialog(merged.signed, summary)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Split Merge Failed", err.localizedMessage)
+            }
+        }
+    }
+
+    private fun openArscTableEditor(info: ExtractedApkInfo) {
+        showProgressDialog(getString(R.string.arsc_editor_title), info.app.appName)
+        lifecycleScope.launch {
+            val targetResult = runCatching { resolveSingleApkForFunction(info) }
+            dismissProgressDialog()
+            targetResult.onSuccess { targetApk ->
+                val intent = Intent(this@MainActivity, ArscEditorActivity::class.java).apply {
+                    putExtra(ArscEditorActivity.EXTRA_APK_PATH, targetApk.absolutePath)
+                    putExtra(ArscEditorActivity.EXTRA_APP_NAME, info.app.appName)
+                }
+                startActivity(intent)
+            }.onFailure { err ->
+                showFunctionErrorDialog("Cannot Open ARSC Editor", err.localizedMessage)
+            }
+        }
     }
 
     private suspend fun resolveSingleApkForFunction(info: ExtractedApkInfo): File = withContext(Dispatchers.IO) {

@@ -268,7 +268,60 @@ class ApkViewerActivity : AppCompatActivity() {
             openNestedApk(entry)
             return
         }
+        if (lowerName == "resources.arsc") {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.arsc_open_choice_title)
+                .setItems(
+                    arrayOf(
+                        getString(R.string.arsc_open_choice_editor),
+                        getString(R.string.arsc_open_choice_hex)
+                    )
+                ) { _, which ->
+                    if (which == 0) {
+                        val intent = Intent(this, ArscEditorActivity::class.java).apply {
+                            putExtra(ArscEditorActivity.EXTRA_APK_PATH, apkPath)
+                            putExtra(ArscEditorActivity.EXTRA_APP_NAME, appName)
+                        }
+                        startActivity(intent)
+                    } else {
+                        openEntryAsHexInfo(entry)
+                    }
+                }
+                .show()
+            return
+        }
+        openEntrySmartlyInternal(entry)
+    }
 
+    private fun openEntryAsHexInfo(entry: ZipItemEntry) {
+        showProgressDialog(getString(R.string.binary_info_title), entry.name)
+        lifecycleScope.launch {
+            val previewRes = withContext(Dispatchers.IO) {
+                runCatching {
+                    ZipFile(File(apkPath)).use { zip ->
+                        val ze = zip.getEntry(entry.fullPath) ?: error("Entry not found: ${entry.fullPath}")
+                        zip.getInputStream(ze).use { input ->
+                            val buf = ByteArray(minOf(entry.size, 1024L).toInt())
+                            val read = input.read(buf)
+                            if (read > 0) buf.copyOf(read) else ByteArray(0)
+                        }
+                    }
+                }
+            }
+            dismissProgressDialog()
+            previewRes.onSuccess { bytes ->
+                showBinaryHexDialog(entry, bytes)
+            }.onFailure { err ->
+                Toast.makeText(
+                    this@ApkViewerActivity,
+                    getString(R.string.toast_extract_failed, err.localizedMessage ?: "Read failed"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun openEntrySmartlyInternal(entry: ZipItemEntry) {
         showProgressDialog(getString(R.string.axml_decoding), entry.name)
         lifecycleScope.launch {
             val readResult = withContext(Dispatchers.IO) {

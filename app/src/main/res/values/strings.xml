@@ -198,4 +198,79 @@
     <string name="xml_batch_ignore_case">Ignore case</string>
     <string name="xml_batch_apply">Replace &amp; Sign</string>
     <string name="xml_translation_title">XML / ARSC Translation Mode</string>
+
+    <!-- V2.0 Shizuku & Root System Storage -->
+    <string name="action_system_storage">System Storage</string>
+    <string name="storage_title">System Storage (V2.0)</string>
+    <string name="storage_subtitle_default">Shizuku / Root File Browser</string>
+    <string name="storage_mode_shizuku">Shizuku</string>
+    <string name="storage_mode_root">Root (libsu)</string>
+    <string name="storage_mode_standard">Standard</string>
+    <string name="storage_status_shizuku_ready">Shizuku active · UID 2000 access ready</string>
+    <string name="storage_status_shizuku_need_perm">Shizuku running · Tap to grant permission</string>
+    <string name="storage_status_shizuku_not_running">Shizuku not running · Start Shizuku or switch to Root</string>
+    <string name="storage_status_root_ready">Root active (libsu) · Full access ready</string>
+    <string name="storage_status_root_unavailable">Root access denied or unavailable</string>
+    <string name="storage_status_standard">Standard mode · Restricted dirs require Shizuku/Root</string>
+    <string name="storage_grant_btn">Grant</string>
+    <string name="storage_paste_btn">Paste</string>
+    <string name="storage_new_folder">New Folder</string>
+    <string name="storage_new_folder_hint">Folder name</string>
+    <string name="storage_rename">Rename</string>
+    <string name="storage_rename_hint">New name</string>
+    <string name="storage_copy">Copy</string>
+    <string name="storage_cut">Move</string>
+    <string name="storage_delete">Delete</string>
+    <string name="storage_export_downloads">Copy to Download/MT_Extractor</string>
+    <string name="storage_open_apk">Open in APK Viewer</string>
+    <string name="storage_edit_text">Open in Code Editor</string>
+    <string name="storage_delete_confirm_title">Delete Item?</string>
+    <string name="storage_delete_confirm_msg">Permanently delete \"%1$s\"?</string>
+    <string name="storage_clipboard_ready">Ready to %1$s: %2$s</string>
+    <string name="storage_empty_title">Directory empty or inaccessible</string>
+    <string name="storage_empty_subtitle">Grant Shizuku or Root access above to browse /Android/data/, /Android/obb/, and /data/app/.</string>
+    <string name="storage_loading">Reading directory…</string>
+    <string name="storage_quick_data">/Android/data</string>
+    <string name="storage_quick_obb">/Android/obb</string>
+    <string name="storage_quick_data_app">/data/app</string>
+    <string name="storage_quick_downloads">MT_Extractor</string>
+
+    <!-- V2.0 Offline AI Batch Translator (ML Kit) -->
+    <string name="ai_translate_all_btn">AI Translate</string>
+    <string name="ai_translate_target_prefix">To: %1$s</string>
+    <string name="ai_translate_pick_lang">Select Target Language (Offline ML Kit)</string>
+    <string name="ai_translate_downloading">Downloading %1$s offline model…</string>
+    <string name="ai_translate_progress">Translating offline: %1$d / %2$d</string>
+    <string name="ai_translate_done">Translated %1$d strings offline into %2$s</string>
+    <string name="ai_translate_failed">Translation failed: %1$s</string>
+    <string name="ai_translate_cancel">Stop</string>
+    <string name="ai_translate_banner_hint">On-device ML Kit · Works 100% offline after first model download</string>
+
+    <!-- V2.0 Split APK Merger -->
+    <string name="fn_merge_split_apk">Merge Split APK (.apks / .xapk → .apk)</string>
+    <string name="action_merge_split_picker">Merge .apks / .xapk</string>
+    <string name="fn_merging_splits">Merging split APKs &amp; signing standalone APK…</string>
+    <string name="merge_not_split_note">Select a .apks / .xapk bundle from storage to merge into a standalone signed APK.</string>
+
+    <!-- V2.0 Full resources.arsc Table Editor -->
+    <string name="fn_arsc_editor">resources.arsc Table Editor</string>
+    <string name="arsc_editor_title">ARSC Table Editor</string>
+    <string name="arsc_search_hint">Search name, 0x7f ID, or value…</string>
+    <string name="arsc_filter_all">All</string>
+    <string name="arsc_filter_color">Colors</string>
+    <string name="arsc_filter_string">Strings</string>
+    <string name="arsc_filter_int_bool">Ints / Bools</string>
+    <string name="arsc_filter_ref">Refs / IDs</string>
+    <string name="arsc_loading">Parsing resources.arsc table…</string>
+    <string name="arsc_counts">%1$d entries · %2$d edited</string>
+    <string name="arsc_none_edited">Edit at least one resource entry first.</string>
+    <string name="arsc_saving">Rebuilding resources.arsc &amp; signing APK…</string>
+    <string name="arsc_edit_title">Edit Resource Entry</string>
+    <string name="arsc_edit_name_hint">Resource Name (optional)</string>
+    <string name="arsc_edit_value_hint">Value</string>
+    <string name="arsc_open_choice_title">resources.arsc</string>
+    <string name="arsc_open_choice_editor">Open ARSC Table Editor</string>
+    <string name="arsc_open_choice_hex">View Raw Hex Info</string>
+    <string name="arsc_invalid_color">Enter a valid hex color (e.g. #FF0F6B7A or #0F6B7A).</string>
+    <string name="arsc_invalid_int">Enter a valid integer or hex value (e.g. 42 or 0x2A).</string>
 </resources>
