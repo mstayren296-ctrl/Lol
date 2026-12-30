@@ -592,6 +592,13 @@ class MainActivity : AppCompatActivity() {
             sheet.dismiss()
             openArscTableEditor(info)
         }
+        fb.fnStaticScan.setOnClickListener {
+            sheet.dismiss()
+            val intent = Intent(this, StaticScanActivity::class.java).apply {
+                putExtra(StaticScanActivity.EXTRA_APK_PATH, info.savedFile.absolutePath)
+            }
+            startActivity(intent)
+        }
         fb.fnLiveApiCheck.setOnClickListener {
             sheet.dismiss()
             val intent = Intent(this, LiveApiMonitorActivity::class.java).apply {

@@ -136,6 +136,27 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <activity
+            android:name=".StaticScanActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".NativeInspectorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".AppLockActivity"
+            android:exported="false"
+            android:theme="@style/Theme.ApkExtractor"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".VideoPreviewActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

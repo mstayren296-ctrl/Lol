@@ -172,7 +172,21 @@
         app:iconPadding="14dp"
         app:iconTint="@color/md_theme_secondary" />
 
-    <!-- 10. Live API Check (Network Monitor) -->
+    <!-- 10. Scan Endpoints & Keys (Static Analyzer) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/fnStaticScan"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:gravity="start|center_vertical"
+        android:text="@string/fn_static_scan"
+        android:textColor="@color/md_theme_onSurface"
+        android:textSize="14sp"
+        app:icon="@drawable/ic_search"
+        app:iconPadding="14dp"
+        app:iconTint="@color/md_theme_primary" />
+
+    <!-- 11. Live API Check (Network Monitor) -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/fnLiveApiCheck"
         style="@style/Widget.Material3.Button.TextButton"

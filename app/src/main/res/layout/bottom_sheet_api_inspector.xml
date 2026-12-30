@@ -57,7 +57,45 @@
             app:tint="@color/md_theme_onSurfaceVariant" />
     </LinearLayout>
 
-    <!-- Quick Copy Action Row -->
+    <!-- Quick Action Buttons: Row 1 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="6dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCopyUrl"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:text="@string/api_inspector_copy_url"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="10dp"
+            app:icon="@drawable/ic_copy"
+            app:iconSize="14dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCopyCurl"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="@string/api_inspector_copy_curl"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="10dp"
+            app:icon="@drawable/ic_code"
+            app:iconSize="14dp" />
+    </LinearLayout>
+
+    <!-- Quick Action Buttons: Row 2 (Replay & Export) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -67,32 +105,105 @@
         android:paddingBottom="8dp">
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnCopyUrl"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:text="@string/api_inspector_copy_url"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            app:cornerRadius="10dp"
-            app:icon="@drawable/ic_copy"
-            app:iconSize="15dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnCopyAll"
+            android:id="@+id/btnReplayRequest"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="0dp"
             android:layout_height="48dp"
-            android:layout_marginStart="6dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1.2"
+            android:text="@string/api_inspector_replay"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="10dp"
+            app:icon="@drawable/ic_redo"
+            app:iconSize="14dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnExportLog"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:text="@string/api_inspector_export"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="10dp"
+            app:icon="@drawable/ic_download"
+            app:iconSize="14dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCopyAll"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:text="@string/api_inspector_copy_all"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold"
             app:cornerRadius="10dp"
             app:icon="@drawable/ic_share"
-            app:iconSize="15dp" />
+            app:iconSize="14dp" />
+    </LinearLayout>
+
+    <!-- Video Upload Telemetry Card -->
+    <LinearLayout
+        android:id="@+id/layoutVideoTelemetry"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_status_banner"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Video Upload Telemetry &amp; CDN Link"
+            android:textColor="@color/md_theme_primary"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvVideoTelemetrySummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:textColor="@color/md_theme_onSurface"
+            android:textSize="11.5sp"
+            tools:text="Size: 14.2 MB · Speed: 1.8 MB/s · Elapsed: 7.8s" />
+
+        <TextView
+            android:id="@+id/tvExtractedVideoUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="middle"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:textColor="@color/http_get_fg"
+            android:textSize="11.5sp"
+            tools:text="https://cdn.socialapp.com/videos/v_981273.mp4" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTestPlayVideo"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="Test Play Video"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="8dp"
+            app:icon="@drawable/ic_view_archive"
+            app:iconSize="14dp" />
     </LinearLayout>
 
     <!-- Optional TLS note banner -->
@@ -111,14 +222,42 @@
         android:visibility="gone"
         tools:visibility="visible" />
 
-    <!-- Tabs: URL & Headers / Request Payload / Response Body -->
+    <!-- Search bar across payload / headers -->
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="8dp"
+        app:boxCornerRadiusBottomEnd="10dp"
+        app:boxCornerRadiusBottomStart="10dp"
+        app:boxCornerRadiusTopEnd="10dp"
+        app:boxCornerRadiusTopStart="10dp"
+        app:endIconMode="clear_text"
+        app:hintEnabled="false"
+        app:startIconDrawable="@drawable/ic_search">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etInspectorSearch"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:hint="@string/api_inspector_search_hint"
+            android:inputType="textNoSuggestions"
+            android:maxLines="1"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            android:textSize="12.5sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <!-- Tabs: Headers / Params / Request / Response / WebSocket -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabInspector"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/md_theme_surface"
         app:tabIndicatorColor="@color/md_theme_primary"
-        app:tabMode="fixed"
+        app:tabMode="scrollable"
         app:tabSelectedTextColor="@color/md_theme_primary"
         app:tabTextColor="@color/md_theme_onSurfaceVariant">
 
@@ -130,12 +269,22 @@
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:text="@string/api_inspector_tab_params" />
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:text="@string/api_inspector_tab_request" />
 
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/api_inspector_tab_response" />
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/api_inspector_tab_websocket" />
     </com.google.android.material.tabs.TabLayout>
 
     <View

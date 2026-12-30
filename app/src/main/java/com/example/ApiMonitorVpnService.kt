@@ -290,6 +290,15 @@ class ApiMonitorVpnService : VpnService() {
             clientOut.write("HTTP/1.1 200 Connection Established\r\nProxy-Agent: APKExtractor-Monitor\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
             clientOut.flush()
 
+            val connectElapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            ApiTrafficStore.updateLog(logId) { old ->
+                old.copy(
+                    statusCode = 200,
+                    statusLine = "200 Connection Established",
+                    durationMs = connectElapsedMs
+                )
+            }
+
             val upIn = upstream.getInputStream()
             val upOut = upstream.getOutputStream()
 
@@ -304,6 +313,12 @@ class ApiMonitorVpnService : VpnService() {
                     if (firstRead > 0) {
                         extractTlsSni(firstBuf, firstRead)?.let { parsed ->
                             sniHost = parsed
+                            ApiTrafficStore.updateLog(logId) { old ->
+                                old.copy(
+                                    host = parsed,
+                                    url = "https://$parsed${if (port != 443) ":$port" else ""}"
+                                )
+                            }
                         }
                         upOut.write(firstBuf, 0, firstRead)
                         upOut.flush()
@@ -318,7 +333,8 @@ class ApiMonitorVpnService : VpnService() {
                         totalBytes += n
                     }
                 } catch (_: IOException) {
-                    // stream closed
+                } finally {
+                    try { upstream.shutdownOutput() } catch (_: Exception) {}
                 }
             }
 
@@ -332,9 +348,9 @@ class ApiMonitorVpnService : VpnService() {
                     totalBytes += n
                 }
             } catch (_: IOException) {
-                // stream closed
             } finally {
                 c2uJob.cancel()
+                try { clientOut.flush() } catch (_: Exception) {}
             }
 
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
@@ -343,10 +359,10 @@ class ApiMonitorVpnService : VpnService() {
                     host = sniHost,
                     url = "https://$sniHost${if (port != 443) ":$port" else ""}",
                     statusCode = 200,
-                    statusLine = "200 TLS Tunnel",
+                    statusLine = "200 OK (Tunnel)",
                     durationMs = elapsedMs,
                     bytesTransferred = totalBytes,
-                    responseBody = "End-to-end TLS encrypted tunnel ($totalBytes bytes relayed). SNI: $sniHost"
+                    responseBody = "Full-duplex TLS tunnel: $totalBytes bytes relayed in $elapsedMs ms.\nEndpoint: $sniHost:$port"
                 )
             }
         } catch (e: Exception) {
@@ -476,6 +492,17 @@ class ApiMonitorVpnService : VpnService() {
                     respHeaders[respLines[i].substring(0, colon).trim()] =
                         respLines[i].substring(colon + 1).trim()
                 }
+            }
+
+            // Immediately notify UI of HTTP status and response headers
+            val headerElapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            ApiTrafficStore.updateLog(logId) { old ->
+                old.copy(
+                    statusCode = statusCode,
+                    statusLine = statusLine,
+                    responseHeaders = respHeaders,
+                    durationMs = headerElapsedMs
+                )
             }
 
             val captureStream = ByteArrayOutputStream()
@@ -637,7 +664,11 @@ class ApiMonitorVpnService : VpnService() {
         return try {
             GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
         } catch (_: Exception) {
-            bytes
+            try {
+                java.util.zip.InflaterInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
+            } catch (_: Exception) {
+                bytes
+            }
         }
     }
 

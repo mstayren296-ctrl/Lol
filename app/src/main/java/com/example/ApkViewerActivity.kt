@@ -352,6 +352,17 @@ class ApkViewerActivity : AppCompatActivity() {
                 ).show()
             }.onSuccess { (bytes, truncatedLargeFile) ->
                 when {
+                    // 0. Native .so library -> Native Library Inspector
+                    entry.name.lowercase(Locale.ROOT).endsWith(".so") -> {
+                        val soDir = File(cacheDir, "so_cache").apply { mkdirs() }
+                        val soFile = File(soDir, ApkUtils.sanitizeFileName(entry.name))
+                        withContext(Dispatchers.IO) { soFile.writeBytes(bytes) }
+                        val intent = Intent(this@ApkViewerActivity, NativeInspectorActivity::class.java).apply {
+                            putExtra(NativeInspectorActivity.EXTRA_SO_PATH, soFile.absolutePath)
+                        }
+                        startActivity(intent)
+                    }
+
                     // 1. DEX files -> 7-option "Open with..." menu
                     AxmlUtils.isDexFile(entry.name, bytes) -> {
                         val dexDir = File(cacheDir, "dex_cache").apply { mkdirs() }

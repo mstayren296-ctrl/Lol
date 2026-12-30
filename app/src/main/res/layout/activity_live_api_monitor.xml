@@ -115,6 +115,45 @@
                 android:textSize="13sp" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <!-- Secondary Quick Actions: Debug Certificate & Composer -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDebugCert"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:text="@string/api_cert_install_btn"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                app:cornerRadius="10dp"
+                app:icon="@drawable/ic_file_cert"
+                app:iconSize="15dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenComposer"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="@string/api_composer_title"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                app:cornerRadius="10dp"
+                app:icon="@drawable/ic_code"
+                app:iconSize="15dp" />
+        </LinearLayout>
+
         <!-- URL / /api/ Filter Bar -->
         <com.google.android.material.textfield.TextInputLayout
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
@@ -122,7 +161,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
             android:layout_marginEnd="14dp"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="6dp"
             app:boxCornerRadiusBottomEnd="12dp"
             app:boxCornerRadiusBottomStart="12dp"
             app:boxCornerRadiusTopEnd="12dp"
@@ -142,6 +181,83 @@
                 android:paddingBottom="0dp"
                 android:textSize="13sp" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Quick Filter Chips -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:clipToPadding="false"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chipGroupApiFilter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterAll"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:checked="true"
+                    android:text="@string/api_filter_chip_all"
+                    android:textSize="11.5sp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterJson"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/api_filter_chip_json"
+                    android:textSize="11.5sp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterGet"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/api_filter_chip_get"
+                    android:textSize="11.5sp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterPost"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/api_filter_chip_post"
+                    android:textSize="11.5sp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterMedia"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/api_filter_chip_media"
+                    android:textSize="11.5sp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterErrors"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/api_filter_chip_errors"
+                    android:textSize="11.5sp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterVideo"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/api_filter_chip_video"
+                    android:textSize="11.5sp" />
+            </com.google.android.material.chip.ChipGroup>
+        </HorizontalScrollView>
 
         <View
             android:layout_width="match_parent"

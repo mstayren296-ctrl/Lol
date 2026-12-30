@@ -34,6 +34,7 @@ import com.example.databinding.ActivityLiveApiMonitorBinding
 import com.example.databinding.BottomSheetApiInspectorBinding
 import com.example.databinding.ItemApiRequestBinding
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
@@ -59,6 +60,7 @@ class LiveApiMonitorActivity : AppCompatActivity() {
     private var appOptions: List<TargetAppOption> = emptyList()
     private var selectedTargetPackage: String? = null
     private var filterQuery: String = ""
+    private var selectedFilterChipId: Int = R.id.chipFilterAll
     private var latestLogs: List<ApiRequestLog> = emptyList()
 
     private val vpnPermissionLauncher = registerForActivityResult(
@@ -126,6 +128,19 @@ class LiveApiMonitorActivity : AppCompatActivity() {
 
         binding.btnClearLogs.setOnClickListener {
             ApiTrafficStore.clear()
+        }
+
+        binding.chipGroupApiFilter.setOnCheckedStateChangeListener { _, checkedIds ->
+            selectedFilterChipId = checkedIds.firstOrNull() ?: R.id.chipFilterAll
+            renderFilteredLogs()
+        }
+
+        binding.btnDebugCert.setOnClickListener {
+            showDebugCertificateDialog()
+        }
+
+        binding.btnOpenComposer.setOnClickListener {
+            ApiComposerBottomSheet.newInstance().show(supportFragmentManager, ApiComposerBottomSheet.TAG)
         }
 
         binding.btnToggleCapture.setOnClickListener {
@@ -234,14 +249,43 @@ class LiveApiMonitorActivity : AppCompatActivity() {
 
     private fun renderFilteredLogs() {
         val q = filterQuery.lowercase(Locale.ROOT)
-        val filtered = if (q.isEmpty()) {
-            latestLogs
-        } else {
-            latestLogs.filter { entry ->
+        val filtered = latestLogs.filter { entry ->
+            val matchesText = q.isEmpty() ||
                 entry.url.lowercase(Locale.ROOT).contains(q) ||
-                    entry.host.lowercase(Locale.ROOT).contains(q) ||
-                    entry.method.lowercase(Locale.ROOT).contains(q) ||
-                    entry.statusLine.lowercase(Locale.ROOT).contains(q)
+                entry.host.lowercase(Locale.ROOT).contains(q) ||
+                entry.method.lowercase(Locale.ROOT).contains(q) ||
+                entry.statusLine.lowercase(Locale.ROOT).contains(q)
+
+            if (!matchesText) return@filter false
+
+            when (selectedFilterChipId) {
+                R.id.chipFilterJson -> {
+                    entry.url.contains(".json", ignoreCase = true) ||
+                        entry.url.contains("/api/", ignoreCase = true) ||
+                        entry.requestHeaders.values.any { it.contains("json", ignoreCase = true) } ||
+                        entry.responseHeaders.values.any { it.contains("json", ignoreCase = true) } ||
+                        entry.requestBody.trimStart().startsWith("{") ||
+                        entry.responseBody.trimStart().startsWith("{") ||
+                        entry.responseBody.trimStart().startsWith("[")
+                }
+                R.id.chipFilterGet -> entry.method.equals("GET", ignoreCase = true)
+                R.id.chipFilterPost -> entry.method.equals("POST", ignoreCase = true)
+                R.id.chipFilterMedia -> {
+                    val mediaExts = listOf(".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".mp4", ".mp3", ".wav")
+                    mediaExts.any { entry.url.contains(it, ignoreCase = true) } ||
+                        entry.responseHeaders.values.any {
+                            it.contains("image/", ignoreCase = true) ||
+                                it.contains("video/", ignoreCase = true) ||
+                                it.contains("audio/", ignoreCase = true)
+                        }
+                }
+                R.id.chipFilterErrors -> {
+                    entry.statusCode >= 400 ||
+                        entry.statusLine.contains("Error", ignoreCase = true) ||
+                        entry.statusLine.contains("Bad Gateway", ignoreCase = true)
+                }
+                R.id.chipFilterVideo -> entry.isVideoUpload
+                else -> true
             }
         }
         adapter.submit(filtered)
@@ -305,9 +349,40 @@ class LiveApiMonitorActivity : AppCompatActivity() {
         ib.tvInspectorTitle.text = item.host
         ib.tvInspectorTlsNote.visibility = if (item.isHttpsTunnel) View.VISIBLE else View.GONE
 
+        if (item.isVideoUpload) {
+            ib.layoutVideoTelemetry.visibility = View.VISIBLE
+            ib.tvVideoTelemetrySummary.text = "Target Host: ${item.host} · Size: ${ApkUtils.formatEntrySize(item.bytesTransferred)} · Speed: %.1f KB/s · Elapsed: %d ms".format(item.uploadSpeedKbps(), item.durationMs)
+            if (!item.extractedVideoUrl.isNullOrBlank()) {
+                ib.tvExtractedVideoUrl.text = item.extractedVideoUrl
+                ib.tvExtractedVideoUrl.visibility = View.VISIBLE
+                ib.btnTestPlayVideo.visibility = View.VISIBLE
+                ib.btnTestPlayVideo.setOnClickListener {
+                    val intent = Intent(this, VideoPreviewActivity::class.java).apply {
+                        putExtra(VideoPreviewActivity.EXTRA_VIDEO_URL, item.extractedVideoUrl)
+                    }
+                    startActivity(intent)
+                }
+            } else {
+                ib.tvExtractedVideoUrl.visibility = View.GONE
+                ib.btnTestPlayVideo.visibility = View.GONE
+            }
+        } else {
+            ib.layoutVideoTelemetry.visibility = View.GONE
+        }
+
         ib.btnInspectorClose.setOnClickListener { sheet.dismiss() }
         ib.btnCopyUrl.setOnClickListener {
             copyText("api_url", item.url, R.string.api_inspector_copied_url)
+        }
+        ib.btnCopyCurl.setOnClickListener {
+            copyText("curl_command", item.toCurlCommand(), R.string.api_inspector_copied_curl)
+        }
+        ib.btnReplayRequest.setOnClickListener {
+            sheet.dismiss()
+            ApiComposerBottomSheet.newInstance(item).show(supportFragmentManager, ApiComposerBottomSheet.TAG)
+        }
+        ib.btnExportLog.setOnClickListener {
+            showExportChoiceDialog(listOf(item))
         }
         ib.btnCopyAll.setOnClickListener {
             copyText("api_report", item.formattedReport(), R.string.api_inspector_copied_all)
@@ -329,25 +404,175 @@ class LiveApiMonitorActivity : AppCompatActivity() {
             if (item.responseHeaders.isEmpty()) appendLine("(none)")
             else item.responseHeaders.forEach { (k, v) -> appendLine("$k: $v") }
         }
-        val requestPayloadText = ApiTrafficStore.formatBodyPretty(item.requestBody)
-            .ifBlank { getString(R.string.api_inspector_no_body) }
+
+        val paramsText = buildString {
+            appendLine("── Query Parameters (${item.queryParams.size}) ──")
+            if (item.queryParams.isEmpty()) {
+                appendLine("(none)")
+            } else {
+                item.queryParams.forEach { (k, v) -> appendLine("  $k = $v") }
+            }
+            appendLine()
+            appendLine("── Cookies & Set-Cookie (${item.cookies.size}) ──")
+            if (item.cookies.isEmpty()) {
+                appendLine("(none)")
+            } else {
+                item.cookies.forEach { (k, v) -> appendLine("  $k = $v") }
+            }
+        }
+
+        val requestPayloadText = buildString {
+            val bodyPretty = ApiTrafficStore.formatBodyPretty(item.requestBody)
+            if (bodyPretty.isNotBlank()) {
+                appendLine("── Raw / JSON Body ──")
+                appendLine(bodyPretty)
+            }
+            if (item.formParts.isNotEmpty()) {
+                appendLine()
+                appendLine("── Multipart Form-Data & Fields (${item.formParts.size}) ──")
+                item.formParts.forEach { part ->
+                    if (part.isFile) {
+                        appendLine("  [FILE] ${part.name} = ${part.fileName} (${part.mimeType}, ${part.sizeBytes} B)")
+                    } else {
+                        appendLine("  [FIELD] ${part.name} = ${part.value}")
+                    }
+                }
+            }
+            if (bodyPretty.isBlank() && item.formParts.isEmpty()) {
+                append(getString(R.string.api_inspector_no_body))
+            }
+        }.trim()
+
         val responsePayloadText = ApiTrafficStore.formatBodyPretty(item.responseBody)
             .ifBlank { getString(R.string.api_inspector_no_body) }
+
+        val wsFramesText = buildString {
+            if (!item.isWebSocket && item.webSocketFrames.isEmpty()) {
+                appendLine("Not a WebSocket connection.")
+            } else if (item.webSocketFrames.isEmpty()) {
+                appendLine("WebSocket active (No frames captured yet).")
+            } else {
+                appendLine("── WebSocket Frames (${item.webSocketFrames.size}) ──")
+                item.webSocketFrames.forEach { f ->
+                    val dir = if (f.isIncoming) "CLIENT <- SERVER" else "CLIENT -> SERVER"
+                    appendLine("[${f.formattedTime()}] $dir:")
+                    appendLine(f.payload)
+                    appendLine("----------------------------------------")
+                }
+            }
+        }
+
+        var activeTabIdx = 0
+        val tabTexts = arrayOf(headersText, paramsText, requestPayloadText, responsePayloadText, wsFramesText)
+
+        fun updateInspectorDisplay() {
+            val raw = tabTexts.getOrNull(activeTabIdx) ?: headersText
+            val query = ib.etInspectorSearch.text?.toString()?.trim().orEmpty()
+            if (query.isEmpty()) {
+                ib.tvInspectorContent.text = raw
+            } else {
+                val highlighted = buildString {
+                    for (line in raw.lines()) {
+                        appendLine(line)
+                    }
+                }
+                ib.tvInspectorContent.text = highlighted
+            }
+        }
+
+        ib.etInspectorSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                updateInspectorDisplay()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
 
         ib.tvInspectorContent.text = headersText
         ib.tabInspector.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
-                ib.tvInspectorContent.text = when (tab.position) {
-                    0 -> headersText
-                    1 -> requestPayloadText
-                    else -> responsePayloadText
-                }
+                activeTabIdx = tab.position
+                updateInspectorDisplay()
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
             override fun onTabReselected(tab: TabLayout.Tab) = Unit
         })
 
         sheet.show()
+    }
+
+    private fun showExportChoiceDialog(logs: List<ApiRequestLog>) {
+        val options = arrayOf(
+            getString(R.string.api_inspector_export_json),
+            getString(R.string.api_inspector_export_txt)
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.api_inspector_export)
+            .setItems(options) { _, which ->
+                val asJson = which == 0
+                lifecycleScope.launch {
+                    val res = ApiTrafficStore.exportLogs(this@LiveApiMonitorActivity, asJson, logs)
+                    res.onSuccess { path ->
+                        Toast.makeText(
+                            this@LiveApiMonitorActivity,
+                            getString(R.string.api_inspector_exported_success, path),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            this@LiveApiMonitorActivity,
+                            err.localizedMessage ?: "Export failed",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showDebugCertificateDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.api_cert_dialog_title)
+            .setMessage(R.string.api_cert_dialog_desc)
+            .setPositiveButton(R.string.api_cert_install_action) { _, _ ->
+                lifecycleScope.launch {
+                    try {
+                        val intent = DebugCertificateManager.buildKeyChainInstallIntent(this@LiveApiMonitorActivity)
+                        if (intent != null) {
+                            startActivity(intent)
+                        } else {
+                            Toast.makeText(this@LiveApiMonitorActivity, "Could not prepare certificate bytes", Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            this@LiveApiMonitorActivity,
+                            getString(R.string.api_cert_install_error, e.localizedMessage),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.api_cert_export_action) { _, _ ->
+                lifecycleScope.launch {
+                    val res = DebugCertificateManager.exportCertificateToPublic(this@LiveApiMonitorActivity)
+                    res.onSuccess { path ->
+                        Toast.makeText(
+                            this@LiveApiMonitorActivity,
+                            getString(R.string.api_cert_exported, path),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }.onFailure { e ->
+                        Toast.makeText(
+                            this@LiveApiMonitorActivity,
+                            getString(R.string.api_cert_install_error, e.localizedMessage),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            .setNeutralButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun copyText(label: String, text: String, toastRes: Int) {
