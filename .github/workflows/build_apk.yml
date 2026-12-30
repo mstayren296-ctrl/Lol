@@ -65,7 +65,12 @@ jobs:
             echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "Using release keystore from GitHub Secrets."
-          elif [ ! -f "$GITHUB_WORKSPACE/my-upload-key.jks" ]; then
+          elif [ -f "$GITHUB_WORKSPACE/my-upload-key.jks" ]; then
+            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${SECRET_STORE_PASSWORD:-android}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD:-android}" >> "$GITHUB_ENV"
+            echo "Using committed release keystore."
+          else
             CI_PASS="$(openssl rand -hex 16)"
             keytool -genkeypair -noprompt \
               -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \

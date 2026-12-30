@@ -1,21 +1,71 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ProGuard and R8 rules for APK Extractor & Editor
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve source file and line numbers for stack traces
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# BouncyCastle (TLS/SSL certificate generation & MITM proxy inspection)
+-dontwarn org.bouncycastle.**
+-keep class org.bouncycastle.** { *; }
+-dontwarn java.security.**
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# OkHttp & Okio (API diagnostics, WebSocket monitoring & HTTP replay)
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+-keep class okio.** { *; }
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.jsse.**
+-dontwarn org.openjsse.**
+
+# AndroidX Biometric & Lifecycle
+-dontwarn androidx.biometric.**
+-keep class androidx.biometric.** { *; }
+-dontwarn androidx.lifecycle.**
+-keep class androidx.lifecycle.** { *; }
+
+# Sora Code Editor
+-dontwarn io.github.rosemoe.sora.**
+-keep class io.github.rosemoe.sora.** { *; }
+
+# Smali, Baksmali & dexlib2
+-dontwarn com.android.tools.smali.**
+-dontwarn org.jf.**
+-keep class com.android.tools.smali.** { *; }
+-keep class org.jf.** { *; }
+
+# Android Apksig
+-dontwarn com.android.apksig.**
+-keep class com.android.apksig.** { *; }
+
+# ARSCLib (Android resource table decoding/encoding)
+-dontwarn com.reandroid.**
+-keep class com.reandroid.** { *; }
+
+# Decompiler: CFR & Dex2Jar
+-dontwarn org.benf.cfr.**
+-keep class org.benf.cfr.** { *; }
+-dontwarn com.googlecode.dex2jar.**
+-keep class com.googlecode.dex2jar.** { *; }
+-dontwarn com.googlecode.d2j.**
+-keep class com.googlecode.d2j.** { *; }
+
+# Shizuku & Libsu
+-dontwarn dev.rikka.shizuku.**
+-keep class dev.rikka.shizuku.** { *; }
+-dontwarn com.topjohnwu.superuser.**
+-keep class com.topjohnwu.superuser.** { *; }
+
+# Google ML Kit
+-dontwarn com.google.mlkit.**
+-keep class com.google.mlkit.** { *; }
+
+# App Specific Classes (Proxies, models, stores, activities, and utilities)
+-keep class com.example.** { *; }
+-keepclassmembers class com.example.** { *; }
+
+# General R8/Reflection suppressions
+-dontwarn java.lang.invoke.**
+-dontwarn sun.misc.**
+-dontwarn javax.naming.**
