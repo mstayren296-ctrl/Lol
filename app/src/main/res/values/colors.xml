@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand Palette (Technical Teal + Warm Amber) -->
+    <color name="md_theme_primary">#0F6B7A</color>
+    <color name="md_theme_onPrimary">#FFFFFF</color>
+    <color name="md_theme_primaryContainer">#CBEFF4</color>
+    <color name="md_theme_onPrimaryContainer">#002026</color>
+
+    <color name="md_theme_secondary">#C27000</color>
+    <color name="md_theme_onSecondary">#FFFFFF</color>
+    <color name="md_theme_secondaryContainer">#FFE6BF</color>
+    <color name="md_theme_onSecondaryContainer">#2E1700</color>
+
+    <color name="md_theme_tertiary">#3F5F90</color>
+    <color name="md_theme_onTertiary">#FFFFFF</color>
+
+    <color name="md_theme_background">#F4F7F9</color>
+    <color name="md_theme_onBackground">#141C20</color>
+    <color name="md_theme_surface">#FFFFFF</color>
+    <color name="md_theme_onSurface">#141C20</color>
+    <color name="md_theme_surfaceVariant">#E6EDF0</color>
+    <color name="md_theme_onSurfaceVariant">#4D5E66</color>
+    <color name="md_theme_outline">#C6D2D8</color>
+    <color name="md_theme_outlineVariant">#DCE4E9</color>
+
+    <!-- Utility / Semantic Colors -->
+    <color name="surface_elevated">#FFFFFF</color>
+    <color name="surface_subtle">#EDF2F5</color>
+    <color name="surface_header">#EBF2F4</color>
+    <color name="status_success_bg">#DCFCE7</color>
+    <color name="status_success_fg">#166534</color>
+    <color name="status_warning_bg">#FEF3C7</color>
+    <color name="status_warning_fg">#92400E</color>
+    <color name="status_info_bg">#DBEAFE</color>
+    <color name="status_info_fg">#1E40AF</color>
+    <color name="status_split_bg">#FFEDD5</color>
+    <color name="status_split_fg">#9A3412</color>
+
+    <!-- File Type Icon Tints -->
+    <color name="file_folder">#E09100</color>
+    <color name="file_dex">#7C3AED</color>
+    <color name="file_xml">#0D9488</color>
+    <color name="file_image">#059669</color>
+    <color name="file_native">#E11D48</color>
+    <color name="file_archive">#EA580C</color>
+    <color name="file_cert">#2563EB</color>
+    <color name="file_binary">#64748B</color>
+    <color name="file_text">#0284C7</color>
+</resources>

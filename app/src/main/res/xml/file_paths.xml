@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Public Downloads directory (Download/MT_Extractor/) -->
+    <external-path
+        name="downloads"
+        path="Download/" />
+
+    <!-- App-specific external files fallback -->
+    <external-files-path
+        name="app_external_files"
+        path="." />
+
+    <!-- Internal cache directory for temporary APK inspection/sharing -->
+    <cache-path
+        name="cache_files"
+        path="." />
+</paths>

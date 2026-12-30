@@ -1,0 +1,6 @@
+{
+  "name": "APK Extractor",
+  "description": "Extract installed APKs and split APKS bundles, inspect signing schemes, and browse or extract internal APK archive files.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
