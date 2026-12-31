@@ -125,6 +125,10 @@ class UnifiedNetHubActivity : AppCompatActivity() {
             viewModel.reRaceRoutesOnly()
         }
 
+        binding.btnHubVerifyApps.setOnClickListener {
+            viewModel.verifyInternetAndApps()
+        }
+
         binding.btnHubAddVps.setOnClickListener {
             showAddPrivateRelayDialog()
         }
@@ -214,7 +218,7 @@ class UnifiedNetHubActivity : AppCompatActivity() {
             }
         )
         val count = state.activeEngineCount
-        binding.tvHubEngineCountBadge.text = "$count/5 ACTIVE"
+        binding.tvHubEngineCountBadge.text = "$count/12 ACTIVE"
         binding.tvHubEngineCountBadge.setTextColor(if (state.isMasterActive) emerald else muted)
 
         // Hero Master Power Button
@@ -289,36 +293,14 @@ class UnifiedNetHubActivity : AppCompatActivity() {
         binding.btnHubReRace.isEnabled = !state.isRacing
         binding.btnHubReRace.text = if (state.isRacing) "Racing…" else getString(R.string.hub_rerace_btn)
 
-        // 5 Unified Engines Status
-        renderEngineRow(
-            binding.tvHubEngRoute,
-            active = state.routeRaceReady,
-            label = "Anycast Edge Ping Race" + (state.activeNode?.let { " • ${it.host}" } ?: "")
-        )
-        renderEngineRow(
-            binding.tvHubEngVpn,
-            active = state.vpnRunning,
-            label = "Low-Latency Edge VPN (tun0 • IPTOS_LOWDELAY)"
-        )
-        renderEngineRow(
-            binding.tvHubEngLocks,
-            active = state.wakeLockHeld || state.wifiLockHeld,
-            label = "CPU WakeLock + Wi-Fi Low-Latency Lock"
-        )
-        renderEngineRow(
-            binding.tvHubEngDaemon,
-            active = state.daemonRunning,
-            label = "24/7 Persistent Daemon & Reboot Auto-Start"
-        )
-        binding.tvHubEngKernel.text = (if (state.kernelBoostApplied) "● " else "○ ") +
-            "Kernel BBR / DSCP EF • ${state.kernelStatusLabel}"
-        binding.tvHubEngKernel.setTextColor(
-            when {
-                state.kernelBoostApplied -> emerald
-                state.executionMode == ExecutionMode.READ_ONLY -> cyan
-                else -> muted
-            }
-        )
+        // Live YouTube & App verification strip
+        binding.tvHubVerifySummary.text = state.verifySummary
+        binding.btnHubVerifyApps.isEnabled = !state.isVerifying
+        binding.btnHubVerifyApps.text = if (state.isVerifying) "Testing…" else getString(R.string.hub_verify_btn)
+
+        // All 12 Unified Engines Status
+        binding.tvHubKernelNote.text = state.kernelStatusNote
+        renderEngineList(state.engines)
 
         // Ranked Edge Nodes
         renderNodeList(state.rankedNodes, state.activeNode?.id)
@@ -339,9 +321,74 @@ class UnifiedNetHubActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderEngineRow(view: TextView, active: Boolean, label: String) {
-        view.text = if (active) "● $label" else "○ $label"
-        view.setTextColor(if (active) Color.parseColor("#10B981") else Color.parseColor("#94A3B8"))
+    private fun renderEngineList(engines: List<HubEngineItem>) {
+        val container = binding.layoutHubEnginesContainer
+        container.removeAllViews()
+        val dp = resources.displayMetrics.density
+        val emerald = Color.parseColor("#10B981")
+        val cyan = Color.parseColor("#38BDF8")
+        val muted = Color.parseColor("#94A3B8")
+
+        for (item in engines) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_hub_tile)
+                val padH = (10 * dp).toInt()
+                val padV = (8 * dp).toInt()
+                setPadding(padH, padV, padH, padV)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (5 * dp).toInt() }
+            }
+
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val tvTitle = TextView(this).apply {
+                text = (if (item.isActive) "● " else "○ ") + item.title
+                setTextColor(
+                    when {
+                        item.isActive -> emerald
+                        item.isOptionalPrivileged -> cyan
+                        else -> Color.parseColor("#E2E8F0")
+                    }
+                )
+                textSize = 11.5f
+                paint.isFakeBoldText = true
+            }
+            val tvDetail = TextView(this).apply {
+                text = item.detail
+                setTextColor(muted)
+                textSize = 10f
+            }
+            col.addView(tvTitle)
+            col.addView(tvDetail)
+
+            val tvBadge = TextView(this).apply {
+                text = when {
+                    item.isActive -> "ON"
+                    item.isOptionalPrivileged -> "AUTO"
+                    else -> "OFF"
+                }
+                setTextColor(
+                    when {
+                        item.isActive -> emerald
+                        item.isOptionalPrivileged -> cyan
+                        else -> Color.parseColor("#64748B")
+                    }
+                )
+                textSize = 10f
+                typeface = android.graphics.Typeface.MONOSPACE
+                paint.isFakeBoldText = true
+            }
+
+            row.addView(col)
+            row.addView(tvBadge)
+            container.addView(row)
+        }
     }
 
     private fun renderNodeList(nodes: List<GpnNodeProbeResult>, activeId: String?) {

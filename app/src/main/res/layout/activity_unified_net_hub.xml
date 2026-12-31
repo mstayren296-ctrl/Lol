@@ -343,7 +343,61 @@
                     app:strokeColor="#334155" />
             </LinearLayout>
 
-            <!-- ═══ ALL UNIFIED ENGINES STATUS ═══ -->
+            <!-- ═══ LIVE YOUTUBE & GAME CONNECTIVITY VERIFY ═══ -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_hub_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="@string/hub_verify_title"
+                        android:textColor="#10B981"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvHubVerifySummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:textColor="#CBD5E1"
+                        android:textSize="10.5sp"
+                        tools:text="YouTube: 38ms ✓ | Google: 31ms ✓" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnHubVerifyApps"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="monospace"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/hub_verify_btn"
+                    android:textColor="#050811"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#10B981"
+                    app:cornerRadius="10dp" />
+            </LinearLayout>
+
+            <!-- ═══ ALL 12 UNIFIED ENGINES STATUS ═══ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -356,60 +410,26 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
-                    android:text="@string/hub_engines_title"
+                    android:text="@string/hub_engines_title_12"
                     android:textColor="#38BDF8"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/tvHubEngRoute"
+                    android:id="@+id/tvHubKernelNote"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:fontFamily="monospace"
+                    android:layout_marginTop="3dp"
                     android:textColor="#94A3B8"
-                    android:textSize="11.5sp"
-                    tools:text="○ Anycast Edge Ping Race" />
+                    android:textSize="11sp"
+                    tools:text="Non-Root Safe — 9/9 live engines ON (no root needed)" />
 
-                <TextView
-                    android:id="@+id/tvHubEngVpn"
+                <LinearLayout
+                    android:id="@+id/layoutHubEnginesContainer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:fontFamily="monospace"
-                    android:textColor="#94A3B8"
-                    android:textSize="11.5sp"
-                    tools:text="○ Low-Latency Edge VPN (tun0)" />
-
-                <TextView
-                    android:id="@+id/tvHubEngLocks"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:fontFamily="monospace"
-                    android:textColor="#94A3B8"
-                    android:textSize="11.5sp"
-                    tools:text="○ CPU WakeLock + Wi-Fi Low-Latency" />
-
-                <TextView
-                    android:id="@+id/tvHubEngDaemon"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:fontFamily="monospace"
-                    android:textColor="#94A3B8"
-                    android:textSize="11.5sp"
-                    tools:text="○ 24/7 Persistent Daemon &amp; Boot Guard" />
-
-                <TextView
-                    android:id="@+id/tvHubEngKernel"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:fontFamily="monospace"
-                    android:textColor="#94A3B8"
-                    android:textSize="11.5sp"
-                    tools:text="○ Kernel BBR / DSCP EF (Auto if Root/Shizuku)" />
+                    android:orientation="vertical" />
             </LinearLayout>
 
             <!-- ═══ RANKED ANYCAST EDGE NODES ═══ -->

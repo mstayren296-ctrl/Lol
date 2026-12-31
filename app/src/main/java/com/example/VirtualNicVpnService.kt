@@ -36,6 +36,7 @@ class VirtualNicVpnService : VpnService() {
     }
 
     private var tunFd: ParcelFileDescriptor? = null
+    private var dnsForwarder: TunDnsForwarder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -51,15 +52,13 @@ class VirtualNicVpnService : VpnService() {
         startForeground(NOTIFICATION_ID, buildNotification())
 
         try {
-            tunFd?.close()
+            closeResources()
             val builder = Builder()
                 .setSession("Virtual Wired-NIC (Cable-Free tun0)")
                 .setMtu(1280)
                 .addAddress("10.99.0.2", 32)
-                .addDnsServer("1.1.1.1")
-                .addDnsServer("1.0.0.1")
-                .addRoute("1.1.1.1", 32)
-                .addRoute("1.0.0.1", 32)
+                .addDnsServer("10.99.0.1")
+                .addRoute("10.99.0.1", 32)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
@@ -70,10 +69,14 @@ class VirtualNicVpnService : VpnService() {
                 // ignore if unsupported
             }
 
-            tunFd = builder.establish()
-            if (tunFd != null) {
+            val established = builder.establish()
+            if (established != null) {
+                tunFd = established
+                val forwarder = TunDnsForwarder(this, established, "1.1.1.1")
+                forwarder.start()
+                dnsForwarder = forwarder
                 _isRunning.value = true
-                _statusText.value = "tun0 ACTIVE • MTU 1280 • DNS 1.1.1.1 / 1.0.0.1"
+                _statusText.value = "tun0 LIVE • MTU 1280 • DNS Cache Relay → 1.1.1.1"
             } else {
                 _isRunning.value = false
                 _statusText.value = "tun0 failed to establish interface"
@@ -81,6 +84,7 @@ class VirtualNicVpnService : VpnService() {
                 stopSelf()
             }
         } catch (e: Exception) {
+            closeResources()
             _isRunning.value = false
             _statusText.value = "tun0 error: ${e.localizedMessage ?: "denied"}"
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -89,16 +93,27 @@ class VirtualNicVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        closeResources()
+        _isRunning.value = false
+        _statusText.value = "tun0 Virtual Tunnel: Standby"
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun closeResources() {
+        try {
+            dnsForwarder?.stop()
+        } catch (_: Exception) {
+            // ignore
+        } finally {
+            dnsForwarder = null
+        }
         try {
             tunFd?.close()
         } catch (_: Exception) {
             // ignore
         } finally {
             tunFd = null
-            _isRunning.value = false
-            _statusText.value = "tun0 Virtual Tunnel: Standby"
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
         }
     }
 
@@ -108,12 +123,7 @@ class VirtualNicVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-        try {
-            tunFd?.close()
-        } catch (_: Exception) {
-            // ignore
-        }
-        tunFd = null
+        closeResources()
         _isRunning.value = false
         super.onDestroy()
     }

@@ -12,8 +12,6 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.net.InetSocketAddress
-import java.nio.channels.DatagramChannel
 
 /**
  * Ultra-Light **GPN Edge Relay Tunnel (`tun0`)** using Android [VpnService] and a
@@ -48,7 +46,7 @@ class GpnVpnService : VpnService() {
     }
 
     private var tunFd: ParcelFileDescriptor? = null
-    private var udpChannel: DatagramChannel? = null
+    private var dnsForwarder: TunDnsForwarder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -70,28 +68,14 @@ class GpnVpnService : VpnService() {
         try {
             closeResources()
 
-            // Establish lightweight non-blocking UDP socket marked IPTOS_LOWDELAY (0x10)
-            val channel = DatagramChannel.open()
-            channel.configureBlocking(false)
-            val sock = channel.socket()
-            sock.trafficClass = IPTOS_LOWDELAY
-            protect(sock)
-            try {
-                channel.connect(InetSocketAddress(host, port))
-            } catch (_: Exception) {
-                // Non-blocking connect may complete asynchronously or relay may be TCP-only
-            }
-            udpChannel = channel
-
+            // Bind a private virtual DNS address inside tun0 (10.108.0.1) so real public IPs
+            // like 1.1.1.1:443, YouTube, and game servers are NEVER intercepted or blackholed.
             val builder = Builder()
                 .setSession("GPN-ZERO Fast-Route ($name)")
                 .setMtu(1280)
                 .addAddress("10.108.0.2", 32)
-                .addDnsServer(dns)
-                .addDnsServer("1.0.0.1")
-                // Route only edge DNS endpoints through tun0 so regular traffic stays low-latency
-                .addRoute(dns, 32)
-                .addRoute("1.0.0.1", 32)
+                .addDnsServer("10.108.0.1")
+                .addRoute("10.108.0.1", 32)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
@@ -102,11 +86,20 @@ class GpnVpnService : VpnService() {
                 // ignore if unsupported
             }
 
-            tunFd = builder.establish()
-            if (tunFd != null) {
+            val established = builder.establish()
+            if (established != null) {
+                tunFd = established
+                val forwarder = TunDnsForwarder(
+                    vpnService = this,
+                    tunFd = established,
+                    primaryUpstreamDns = dns
+                )
+                forwarder.start()
+                dnsForwarder = forwarder
+
                 _isRunning.value = true
-                _activeNodeLabel.value = "$name ($host:$port)"
-                _tunnelStatus.value = "GPN tun0 ACTIVE • $name • IPTOS_LOWDELAY (0x10)"
+                _activeNodeLabel.value = "$name ($dns)"
+                _tunnelStatus.value = "GPN tun0 LIVE • DNS Relay → $dns (Cache ON, Games & YouTube OK)"
             } else {
                 closeResources()
                 _isRunning.value = false
@@ -134,11 +127,11 @@ class GpnVpnService : VpnService() {
 
     private fun closeResources() {
         try {
-            udpChannel?.close()
+            dnsForwarder?.stop()
         } catch (_: Exception) {
             // ignore
         } finally {
-            udpChannel = null
+            dnsForwarder = null
         }
         try {
             tunFd?.close()

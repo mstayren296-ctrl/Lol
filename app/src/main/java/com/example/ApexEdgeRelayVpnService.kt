@@ -36,6 +36,7 @@ class ApexEdgeRelayVpnService : VpnService() {
     }
 
     private var tunInterface: ParcelFileDescriptor? = null
+    private var dnsForwarder: TunDnsForwarder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -51,17 +52,13 @@ class ApexEdgeRelayVpnService : VpnService() {
         startForeground(NOTIFICATION_ID, buildNotification())
 
         try {
-            tunInterface?.close()
+            closeResources()
             val builder = Builder()
                 .setSession("APEX-GODMODE Edge DNS Relay")
                 .setMtu(1280)
                 .addAddress("10.88.0.2", 32)
-                .addDnsServer("1.1.1.1")
-                .addDnsServer("1.0.0.1")
-                // Route only Cloudflare DNS resolvers through the lightweight TUN descriptor
-                // so regular data traffic flows directly without blackholing on a dummy loop.
-                .addRoute("1.1.1.1", 32)
-                .addRoute("1.0.0.1", 32)
+                .addDnsServer("10.88.0.1")
+                .addRoute("10.88.0.1", 32)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
@@ -73,10 +70,14 @@ class ApexEdgeRelayVpnService : VpnService() {
                 // ignore if package self-exclusion isn't supported
             }
 
-            tunInterface = builder.establish()
-            if (tunInterface != null) {
+            val established = builder.establish()
+            if (established != null) {
+                tunInterface = established
+                val forwarder = TunDnsForwarder(this, established, "1.1.1.1")
+                forwarder.start()
+                dnsForwarder = forwarder
                 _isRunning.value = true
-                _statusText.value = "Edge DNS Relay ACTIVE (1.1.1.1 / 1.0.0.1 • MTU 1280)"
+                _statusText.value = "Edge DNS Relay LIVE (1.1.1.1 • Cache ON, Full Speed)"
             } else {
                 _isRunning.value = false
                 _statusText.value = "Edge Relay failed to establish TUN interface"
@@ -84,6 +85,7 @@ class ApexEdgeRelayVpnService : VpnService() {
                 stopSelf()
             }
         } catch (e: Exception) {
+            closeResources()
             _isRunning.value = false
             _statusText.value = "Edge Relay error: ${e.localizedMessage ?: "denied"}"
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -92,16 +94,27 @@ class ApexEdgeRelayVpnService : VpnService() {
     }
 
     private fun stopRelay() {
+        closeResources()
+        _isRunning.value = false
+        _statusText.value = "Edge DNS Relay: Standby"
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun closeResources() {
+        try {
+            dnsForwarder?.stop()
+        } catch (_: Exception) {
+            // ignore
+        } finally {
+            dnsForwarder = null
+        }
         try {
             tunInterface?.close()
         } catch (_: Exception) {
             // ignore
         } finally {
             tunInterface = null
-            _isRunning.value = false
-            _statusText.value = "Edge DNS Relay: Standby"
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
         }
     }
 
@@ -111,12 +124,7 @@ class ApexEdgeRelayVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-        try {
-            tunInterface?.close()
-        } catch (_: Exception) {
-            // ignore
-        }
-        tunInterface = null
+        closeResources()
         _isRunning.value = false
         super.onDestroy()
     }
