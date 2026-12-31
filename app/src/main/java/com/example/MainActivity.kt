@@ -50,7 +50,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appAdapter: AppAdapter
 
     private var allApps: List<AppItem> = emptyList()
-    private var showSystemApps: Boolean = false
+    private var filterMode: Int = FILTER_ALL
+    private var lastLoadedCount: Int = -1
     private var sortBySize: Boolean = false
     private var searchQuery: String = ""
 
@@ -105,6 +106,36 @@ class MainActivity : AppCompatActivity() {
         setupRecyclerView()
         setupSearchAndFilters()
         loadApps()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (allApps.isNotEmpty()) {
+            lifecycleScope.launch {
+                val currentCount = withContext(Dispatchers.IO) {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            packageManager.getInstalledPackages(
+                                PackageManager.PackageInfoFlags.of(
+                                    PackageManager.MATCH_DISABLED_COMPONENTS.toLong()
+                                )
+                            ).size
+                        } else {
+                            @Suppress("DEPRECATION")
+                            packageManager.getInstalledPackages(
+                                PackageManager.MATCH_DISABLED_COMPONENTS
+                            ).size
+                        }
+                    } catch (_: Exception) {
+                        lastLoadedCount
+                    }
+                }
+                if (lastLoadedCount >= 0 && currentCount != lastLoadedCount) {
+                    lastLoadedCount = currentCount
+                    loadApps()
+                }
+            }
+        }
     }
 
     private fun applyWindowInsets() {
@@ -185,7 +216,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.chipGroupFilter.setOnCheckedStateChangeListener { _, checkedIds ->
-            showSystemApps = checkedIds.contains(R.id.chipSystemApps)
+            filterMode = when {
+                checkedIds.contains(R.id.chipUserApps) -> FILTER_USER
+                checkedIds.contains(R.id.chipSystemApps) -> FILTER_SYSTEM
+                else -> FILTER_ALL
+            }
             applyFilters()
         }
     }
@@ -197,9 +232,29 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val loaded = ApkUtils.loadInstalledApps(this@MainActivity)
+            val rawCount = withContext(Dispatchers.IO) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        packageManager.getInstalledPackages(
+                            PackageManager.PackageInfoFlags.of(
+                                PackageManager.MATCH_DISABLED_COMPONENTS.toLong()
+                            )
+                        ).size
+                    } else {
+                        @Suppress("DEPRECATION")
+                        packageManager.getInstalledPackages(
+                            PackageManager.MATCH_DISABLED_COMPONENTS
+                        ).size
+                    }
+                } catch (_: Exception) {
+                    loaded.size
+                }
+            }
             allApps = loaded
+            lastLoadedCount = rawCount
             val userCount = loaded.count { !it.isSystemApp }
             val systemCount = loaded.count { it.isSystemApp }
+            binding.chipAllApps.text = "${getString(R.string.tab_all_apps)} (${loaded.size})"
             binding.chipUserApps.text = "${getString(R.string.tab_user_apps)} ($userCount)"
             binding.chipSystemApps.text = "${getString(R.string.tab_system_apps)} ($systemCount)"
             binding.layoutLoading.visibility = View.GONE
@@ -210,11 +265,18 @@ class MainActivity : AppCompatActivity() {
     private fun applyFilters() {
         val query = searchQuery.lowercase(Locale.getDefault())
         val filtered = allApps.asSequence()
-            .filter { it.isSystemApp == showSystemApps }
-            .filter {
-                query.isEmpty() ||
-                    it.appName.lowercase(Locale.getDefault()).contains(query) ||
-                    it.packageName.lowercase(Locale.getDefault()).contains(query)
+            .filter { item ->
+                // When actively typing a search query, search across ALL installed apps so nothing is hidden
+                if (query.isNotEmpty()) {
+                    item.appName.lowercase(Locale.getDefault()).contains(query) ||
+                        item.packageName.lowercase(Locale.getDefault()).contains(query)
+                } else {
+                    when (filterMode) {
+                        FILTER_USER -> !item.isSystemApp
+                        FILTER_SYSTEM -> item.isSystemApp
+                        else -> true
+                    }
+                }
             }
             .let { seq ->
                 if (sortBySize) {
@@ -900,5 +962,11 @@ class MainActivity : AppCompatActivity() {
         activeSettingsBinding = null
         dismissProgressDialog()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val FILTER_ALL = 0
+        private const val FILTER_USER = 1
+        private const val FILTER_SYSTEM = 2
     }
 }

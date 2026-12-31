@@ -288,4 +288,75 @@ object ArscTableUtils {
             }
         }
     }
+
+    /**
+     * Losslessly patches the package name (`char16_t name[128]`) inside the binary
+     * `RES_TABLE_PACKAGE_TYPE` (`0x0200`) chunk header of `resources.arsc` in-place.
+     *
+     * Preserves 100% of resource IDs (`0x7fXXXXXX`), avoids heap-heavy TableBlock rebuilds,
+     * never corrupts obfuscated/AndResGuard tables, and fixes launch crashes caused by
+     * `Resources.getIdentifier(name, type, context.packageName)` returning 0 in cloned APKs.
+     */
+    fun renamePackageInArscBinary(
+        arscBytes: ByteArray,
+        oldPackageName: String,
+        newPackageName: String
+    ): Result<ByteArray> = runCatching {
+        val newPkg = newPackageName.trim()
+        val oldPkg = oldPackageName.trim()
+        if (newPkg.isEmpty() || newPkg.length > 127 || arscBytes.size < 12) {
+            return@runCatching arscBytes
+        }
+
+        val out = arscBytes.copyOf()
+        val buf = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+
+        val tableType = buf.getShort(0).toInt() and 0xFFFF
+        val tableHeaderSize = buf.getShort(2).toInt() and 0xFFFF
+        val tableSize = buf.getInt(4).toLong() and 0xFFFFFFFFL
+        if (tableType != 0x0002 || tableHeaderSize < 12) {
+            return@runCatching arscBytes
+        }
+
+        val limit = minOf(out.size.toLong(), tableSize).toInt()
+        var offset = tableHeaderSize
+        var renamedCount = 0
+
+        while (offset + 8 <= limit) {
+            val chunkType = buf.getShort(offset).toInt() and 0xFFFF
+            val chunkHeaderSize = buf.getShort(offset + 2).toInt() and 0xFFFF
+            val chunkSizeLong = buf.getInt(offset + 4).toLong() and 0xFFFFFFFFL
+            if (chunkSizeLong < 8L || offset + chunkSizeLong > limit) break
+
+            if (chunkType == 0x0200 && chunkHeaderSize >= 268 && offset + 268 <= limit) {
+                val pkgId = buf.getInt(offset + 8)
+                val nameStart = offset + 12
+                val currentName = buildString {
+                    for (i in 0 until 128) {
+                        val ch = buf.getShort(nameStart + i * 2).toInt() and 0xFFFF
+                        if (ch == 0) break
+                        append(ch.toChar())
+                    }
+                }
+                val shouldRename = currentName != "android" &&
+                    currentName != newPkg &&
+                    ((oldPkg.isNotEmpty() && currentName == oldPkg) || pkgId == 0x7f)
+
+                if (shouldRename) {
+                    // Clear full 256-byte char16_t[128] field, then write UTF-16LE newPkg
+                    for (i in 0 until 256) {
+                        out[nameStart + i] = 0
+                    }
+                    for (i in newPkg.indices) {
+                        buf.putShort(nameStart + i * 2, newPkg[i].code.toShort())
+                    }
+                    renamedCount++
+                }
+            }
+
+            offset += chunkSizeLong.toInt()
+        }
+
+        if (renamedCount > 0) out else arscBytes
+    }
 }

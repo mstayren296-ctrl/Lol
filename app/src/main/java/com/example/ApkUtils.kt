@@ -94,24 +94,111 @@ object ApkUtils {
 
     suspend fun loadInstalledApps(context: Context): List<AppItem> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+        val pkgMap = LinkedHashMap<String, PackageInfo>()
+
+        // 1. Primary query including disabled components so OEM/system/hidden apps are never missed
         val packages: List<PackageInfo> = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+                pm.getInstalledPackages(
+                    PackageManager.PackageInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong())
+                )
             } else {
                 @Suppress("DEPRECATION")
-                pm.getInstalledPackages(0)
+                pm.getInstalledPackages(PackageManager.MATCH_DISABLED_COMPONENTS)
             }
         } catch (_: Exception) {
-            emptyList()
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledPackages(0)
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        for (pkg in packages) {
+            pkgMap[pkg.packageName] = pkg
         }
 
-        packages.mapNotNull { pkgInfo ->
-            val appInfo = pkgInfo.applicationInfo ?: return@mapNotNull null
-            val sourceDir = appInfo.sourceDir ?: return@mapNotNull null
-            val baseFile = File(sourceDir)
-            if (!baseFile.exists()) return@mapNotNull null
+        // 2. Fallback merge from LAUNCHER activities (guarantees every home-screen app appears on strict ROMs)
+        try {
+            val launchIntent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+                addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            }
+            val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(
+                    launchIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(launchIntent, PackageManager.MATCH_ALL)
+            }
+            for (ri in resolveInfos) {
+                val pName = ri.activityInfo?.packageName ?: continue
+                if (pName !in pkgMap) {
+                    val info = try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pm.getPackageInfo(pName, PackageManager.PackageInfoFlags.of(0L))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pm.getPackageInfo(pName, 0)
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (info != null) {
+                        pkgMap[pName] = info
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore launcher fallback failures
+        }
 
-            val splits = appInfo.splitSourceDirs?.filter { File(it).exists() } ?: emptyList()
+        // 3. Fallback merge from getInstalledApplications in case any package lacks a PackageInfo entry
+        try {
+            val appInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledApplications(
+                    PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+            }
+            for (ai in appInfos) {
+                if (ai.packageName !in pkgMap) {
+                    val info = try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pm.getPackageInfo(ai.packageName, PackageManager.PackageInfoFlags.of(0L))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pm.getPackageInfo(ai.packageName, 0)
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (info != null) {
+                        pkgMap[ai.packageName] = info
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore fallback failures
+        }
+
+        pkgMap.values.mapNotNull { pkgInfo ->
+            val appInfo = pkgInfo.applicationInfo ?: return@mapNotNull null
+            val sourceDir = appInfo.sourceDir?.takeIf { File(it).exists() }
+                ?: appInfo.publicSourceDir?.takeIf { File(it).exists() }
+                ?: return@mapNotNull null
+            val baseFile = File(sourceDir)
+
+            val splits = appInfo.splitSourceDirs?.filter { File(it).exists() }
+                ?: appInfo.splitPublicSourceDirs?.filter { File(it).exists() }
+                ?: emptyList()
             var totalBytes = baseFile.length()
             for (split in splits) {
                 totalBytes += File(split).length()

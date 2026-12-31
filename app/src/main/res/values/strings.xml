@@ -3,8 +3,9 @@
     <string name="subtitle_main">Extract &amp; inspect installed apps</string>
     <string name="search_apps_hint">Search app name or package…</string>
     <string name="search_files_hint">Filter files in folder…</string>
-    <string name="tab_user_apps">User Apps</string>
-    <string name="tab_system_apps">System Apps</string>
+    <string name="tab_all_apps">All</string>
+    <string name="tab_user_apps">User</string>
+    <string name="tab_system_apps">System</string>
     <string name="sort_by_name">Name</string>
     <string name="sort_by_size">Size</string>
     <string name="sort_toggle_desc">Toggle sort order</string>

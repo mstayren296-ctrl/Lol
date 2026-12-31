@@ -161,6 +161,10 @@ class AppClonerActivity : AppCompatActivity() {
             binding.tilNewPackage.error = getString(R.string.cloner_same_package_error)
             return
         }
+        if (newPkg.length > 127) {
+            binding.tilNewPackage.error = "Package name must be 127 characters or fewer."
+            return
+        }
 
         val srcFile = File(apkPath)
         if (!srcFile.exists()) {
@@ -177,6 +181,8 @@ class AppClonerActivity : AppCompatActivity() {
             val workDir = File(cacheDir, "clone_work_${System.nanoTime()}").apply { mkdirs() }
             var mergedPartCount = 1
             var usedFallback = false
+            var arscPatched = false
+            var detectedProtection: String? = null
 
             val result = runCatching {
                 try {
@@ -217,6 +223,36 @@ class AppClonerActivity : AppCompatActivity() {
                                 arscBytes = arscBytes
                             ).getOrThrow()
                             map["AndroidManifest.xml"] = patchedManifest
+
+                            // Patch resources.arsc package name losslessly so getIdentifier(..., packageName) never returns 0
+                            if (arscBytes != null) {
+                                val patchedArsc = ArscTableUtils.renamePackageInArscBinary(
+                                    arscBytes = arscBytes,
+                                    oldPackageName = originalPackageName,
+                                    newPackageName = newPkg
+                                ).getOrNull()
+                                if (patchedArsc != null && patchedArsc !== arscBytes) {
+                                    map["resources.arsc"] = patchedArsc
+                                    arscPatched = true
+                                }
+                            }
+
+                            // Scan for known anti-tamper / Play Integrity signature-check libraries
+                            val scanEntries = zip.entries()
+                            while (scanEntries.hasMoreElements()) {
+                                val entry = scanEntries.nextElement()
+                                val lower = entry.name.lowercase(Locale.ROOT)
+                                if (detectedProtection == null) {
+                                    detectedProtection = when {
+                                        lower.contains("libpairipcore") -> "Google Pairip Integrity"
+                                        lower.contains("libjiagu") -> "360 Jiagu Packer"
+                                        lower.contains("libdexhelper") -> "Bangcle Packer"
+                                        lower.contains("libshell") -> "Tencent Legu Packer"
+                                        lower.contains("libsecexe") -> "SecNeo Packer"
+                                        else -> null
+                                    }
+                                }
+                            }
 
                             // Replace raster launcher icons if user picked a new image via Photo Picker
                             val iconBmp = pickedIconBitmap
@@ -273,7 +309,7 @@ class AppClonerActivity : AppCompatActivity() {
             dismissProgressDialog()
             result.onSuccess { signed ->
                 AppPrefs.getNextCloneNumber(this@AppClonerActivity, originalPackageName, increment = true)
-                showBuildSuccessDialog(signed, newPkg, mergedPartCount, usedFallback)
+                showBuildSuccessDialog(signed, newPkg, mergedPartCount, usedFallback, arscPatched, detectedProtection)
             }.onFailure { err ->
                 MaterialAlertDialogBuilder(this@AppClonerActivity)
                     .setTitle("Clone Failed")
@@ -285,6 +321,7 @@ class AppClonerActivity : AppCompatActivity() {
     }
 
     private fun isReplaceableLauncherIcon(lowerPath: String): Boolean {
+        if (lowerPath.endsWith(".9.png")) return false
         val isRaster = lowerPath.endsWith(".png") || lowerPath.endsWith(".webp")
         if (!isRaster) return false
         val inMipmapOrDrawable = lowerPath.startsWith("res/mipmap") || lowerPath.startsWith("res/drawable")
@@ -309,17 +346,23 @@ class AppClonerActivity : AppCompatActivity() {
         result: SignedApkResult,
         newPkg: String,
         mergedPartCount: Int = 1,
-        usedFallback: Boolean = false
+        usedFallback: Boolean = false,
+        arscPatched: Boolean = false,
+        detectedProtection: String? = null
     ) {
         val db = DialogBuildSuccessBinding.inflate(LayoutInflater.from(this))
         db.tvBuildDetails.text = buildString {
             appendLine("File: ${result.savedFile.name}")
             appendLine("Package: $newPkg")
+            appendLine(if (arscPatched) "ARSC Table: Patched ($newPkg)" else "ARSC Table: Preserved")
             if (isSplitBundle && mergedPartCount > 1) {
                 appendLine(
-                    if (usedFallback) "Merged Splits: $mergedPartCount parts (compat mode)"
+                    if (usedFallback) "Merged Splits: $mergedPartCount parts (compat fallback — some resources may miss)"
                     else "Merged Splits: $mergedPartCount parts (full ARSC merge)"
                 )
+            }
+            if (!detectedProtection.isNullOrBlank()) {
+                appendLine("Note: Detected $detectedProtection — apps with strict signature checks may close on launch after re-signing.")
             }
             appendLine("Size: ${ApkUtils.formatSizeDetailed(result.fileSizeBytes)}")
             appendLine("Signature: ${result.signatureScheme}")

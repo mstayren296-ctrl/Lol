@@ -442,12 +442,26 @@ object AxmlUtils {
             .replace("\"", "&quot;")
     }
 
+    private const val ATTR_ID_MANAGE_SPACE_ACTIVITY = 0x01010004
+    private const val ATTR_ID_PERMISSION = 0x01010006
+    private const val ATTR_ID_READ_PERMISSION = 0x01010007
+    private const val ATTR_ID_WRITE_PERMISSION = 0x01010008
+    private const val ATTR_ID_PROCESS = 0x01010011
+    private const val ATTR_ID_TASK_AFFINITY = 0x01010012
+    private const val ATTR_ID_TARGET_ACTIVITY = 0x01010202
+    private const val ATTR_ID_BACKUP_AGENT = 0x0101027f
     private const val ATTR_ID_EXTRACT_NATIVE_LIBS = 0x010104ea
+    private const val ATTR_ID_APP_COMPONENT_FACTORY = 0x0101057a
+    private const val ATTR_ID_ZYGOTE_PRELOAD_NAME = 0x01010599
 
     private val SPLIT_MANIFEST_ATTRS = setOf(
         "isSplitRequired",
         "requiredSplitTypes",
         "splitTypes",
+        "isolatedSplits",
+        "split",
+        "configForSplit",
+        "isFeatureSplit",
         "sharedUserId",
         "sharedUserLabel"
     )
@@ -463,11 +477,13 @@ object AxmlUtils {
 
     /**
      * Safely patches binary AndroidManifest.xml for App Cloning:
-     * - Updates manifest @package
-     * - Strips split-only attributes, <uses-split>, Play Store split meta-data, and sharedUserId
-     * - Enables android:extractNativeLibs="true" for broad Android 12-16 / 16KB page-size compatibility
+     * - Updates manifest @package (resolving real oldPkg from manifest first)
+     * - Strips split-only attributes (including isolatedSplits), <uses-split>, Play split meta-data, and sharedUserId
+     * - Strips android:testOnly so cloned APKs launch cleanly on all devices
+     * - Enables android:extractNativeLibs="true" for broad Android 8-16 / 16KB page-size compatibility
      * - Updates application @android:label directly to [newAppName]
-     * - Expands shorthand component class names (.MainActivity / MainActivity)
+     * - Expands shorthand component/application/appComponentFactory/zygotePreloadName class names via resource IDs
+     * - Rewrites android:taskAffinity and android:process prefixes from oldPkg to newPkg
      * - Rewrites provider @android:authorities (including @string references when [arscBytes] is provided)
      * - Renames custom <permission>, <permission-group>, <permission-tree>, <uses-permission>, and component permission refs
      */
@@ -481,7 +497,8 @@ object AxmlUtils {
         val manifest = AndroidManifestBlock()
         manifest.readBytes(ByteArrayInputStream(binaryManifestBytes))
 
-        val oldPkg = oldPackageName.ifBlank { manifest.packageName.orEmpty() }.trim()
+        // Always trust the real package inside AndroidManifest.xml first
+        val oldPkg = manifest.packageName.orEmpty().ifBlank { oldPackageName }.trim()
         val newPkg = newPackageName.trim()
         if (newPkg.isNotBlank()) {
             manifest.packageName = newPkg
@@ -496,7 +513,7 @@ object AxmlUtils {
 
         val manifestEl = manifest.manifestElement
         if (manifestEl != null) {
-            // Strip split-requirement and sharedUserId attributes from <manifest>
+            // Strip split-requirement, isolatedSplits, and sharedUserId attributes from <manifest>
             manifestEl.removeAttributeIf { attr ->
                 attr.name.orEmpty() in SPLIT_MANIFEST_ATTRS
             }
@@ -522,6 +539,7 @@ object AxmlUtils {
                 val tag = el.name.orEmpty()
                 if (tag == "permission" || tag == "permission-group" || tag == "permission-tree") {
                     val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                        ?: el.searchAttributeByName("name")
                     if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
                         val rawPerm = nameAttr.valueAsString.orEmpty()
                         if (rawPerm.startsWith("$oldPkg.")) {
@@ -541,6 +559,7 @@ object AxmlUtils {
                     val tag = el.name.orEmpty()
                     if (tag == "uses-permission" || tag == "uses-permission-sdk-23") {
                         val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                            ?: el.searchAttributeByName("name")
                         if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
                             val rawPerm = nameAttr.valueAsString.orEmpty()
                             if (rawPerm in renamedPermissions) {
@@ -554,10 +573,10 @@ object AxmlUtils {
 
         val appElement = manifest.applicationElement
         if (appElement != null) {
-            // Strip split-only attributes from <application>
+            // Strip split-only attributes and testOnly from <application>
             appElement.removeAttributeIf { attr ->
                 val n = attr.name.orEmpty()
-                n == "isSplitRequired" || n == "requiredSplitTypes" || n == "splitTypes"
+                n in SPLIT_MANIFEST_ATTRS || n == "testOnly"
             }
 
             // Update app display label
@@ -566,25 +585,29 @@ object AxmlUtils {
                 labelAttr.valueAsString = newAppName.trim()
             }
 
-            // Ensure extractNativeLibs="true" so clones install cleanly on 4KB & 16KB page-size devices
-            val extractAttr = appElement.searchAttributeByName("extractNativeLibs")
+            // Ensure extractNativeLibs="true" so clones install & load .so cleanly on 4KB & 16KB devices
+            val extractAttr = appElement.searchAttributeByResourceId(ATTR_ID_EXTRACT_NATIVE_LIBS)
+                ?: appElement.searchAttributeByName("extractNativeLibs")
                 ?: appElement.getOrCreateAndroidAttribute("extractNativeLibs", ATTR_ID_EXTRACT_NATIVE_LIBS)
             extractAttr.valueAsBoolean = true
 
-            // Expand shorthand class references on <application>
+            // Expand shorthand class references on <application> using real resource IDs
             if (oldPkg.isNotBlank()) {
                 expandClassNameAttr(appElement, "name", AndroidManifestBlock.ID_name, oldPkg)
-                expandClassNameAttr(appElement, "backupAgent", null, oldPkg)
-                expandClassNameAttr(appElement, "manageSpaceActivity", null, oldPkg)
-                expandClassNameAttr(appElement, "appComponentFactory", null, oldPkg)
+                expandClassNameAttr(appElement, "backupAgent", ATTR_ID_BACKUP_AGENT, oldPkg)
+                expandClassNameAttr(appElement, "manageSpaceActivity", ATTR_ID_MANAGE_SPACE_ACTIVITY, oldPkg)
+                expandClassNameAttr(appElement, "appComponentFactory", ATTR_ID_APP_COMPONENT_FACTORY, oldPkg)
+                expandClassNameAttr(appElement, "zygotePreloadName", ATTR_ID_ZYGOTE_PRELOAD_NAME, oldPkg)
+                rewritePackagePrefixedAttr(appElement, "taskAffinity", ATTR_ID_TASK_AFFINITY, oldPkg, newPkg)
+                rewritePackagePrefixedAttr(appElement, "process", ATTR_ID_PROCESS, oldPkg, newPkg)
             }
 
             // Update application-level permission attribute if renamed
             if (renamedPermissions.isNotEmpty()) {
-                rewritePermissionAttrIfRenamed(appElement, "permission", oldPkg, newPkg, renamedPermissions)
+                rewritePermissionAttrIfRenamed(appElement, "permission", ATTR_ID_PERMISSION, oldPkg, newPkg, renamedPermissions)
             }
 
-            // Rewrite conflicting ContentProvider authorities, shorthand names, and strip Play split meta-data
+            // Rewrite conflicting ContentProvider authorities, taskAffinity, process, shorthand names, and strip split meta-data
             val metaToRemove = mutableListOf<ResXmlElement>()
             val childIt = appElement.getElements()
             while (childIt.hasNext()) {
@@ -601,19 +624,23 @@ object AxmlUtils {
                     }
                 }
 
-                // Expand shorthand component names (e.g. ".MainActivity" or "MainActivity" -> "old.pkg.MainActivity")
+                // Expand shorthand component names & isolate process / taskAffinity from original app
                 if (oldPkg.isNotBlank() && tag in setOf("activity", "activity-alias", "service", "receiver", "provider")) {
                     expandClassNameAttr(child, "name", AndroidManifestBlock.ID_name, oldPkg)
                     if (tag == "activity-alias") {
-                        expandClassNameAttr(child, "targetActivity", null, oldPkg)
+                        expandClassNameAttr(child, "targetActivity", ATTR_ID_TARGET_ACTIVITY, oldPkg)
                     }
+                    if (tag == "activity" || tag == "activity-alias") {
+                        rewritePackagePrefixedAttr(child, "taskAffinity", ATTR_ID_TASK_AFFINITY, oldPkg, newPkg)
+                    }
+                    rewritePackagePrefixedAttr(child, "process", ATTR_ID_PROCESS, oldPkg, newPkg)
                 }
 
                 // Update component permission references if renamed
                 if (renamedPermissions.isNotEmpty() && tag in setOf("activity", "activity-alias", "service", "receiver", "provider")) {
-                    rewritePermissionAttrIfRenamed(child, "permission", oldPkg, newPkg, renamedPermissions)
-                    rewritePermissionAttrIfRenamed(child, "readPermission", oldPkg, newPkg, renamedPermissions)
-                    rewritePermissionAttrIfRenamed(child, "writePermission", oldPkg, newPkg, renamedPermissions)
+                    rewritePermissionAttrIfRenamed(child, "permission", ATTR_ID_PERMISSION, oldPkg, newPkg, renamedPermissions)
+                    rewritePermissionAttrIfRenamed(child, "readPermission", ATTR_ID_READ_PERMISSION, oldPkg, newPkg, renamedPermissions)
+                    rewritePermissionAttrIfRenamed(child, "writePermission", ATTR_ID_WRITE_PERMISSION, oldPkg, newPkg, renamedPermissions)
                 }
 
                 // Rewrite provider authorities to prevent INSTALL_FAILED_CONFLICTING_PROVIDER
@@ -670,14 +697,38 @@ object AxmlUtils {
         }
     }
 
+    private fun rewritePackagePrefixedAttr(
+        element: ResXmlElement,
+        attrName: String,
+        resId: Int,
+        oldPkg: String,
+        newPkg: String
+    ) {
+        val attr = element.searchAttributeByResourceId(resId)
+            ?: element.searchAttributeByName(attrName)
+            ?: return
+        if (attr.valueType != ValueType.STRING) return
+        val raw = attr.valueAsString.orEmpty().trim()
+        if (raw.isEmpty()) return
+        when {
+            raw == oldPkg -> attr.valueAsString = newPkg
+            raw.startsWith("$oldPkg.") || raw.startsWith("$oldPkg:") -> {
+                attr.valueAsString = newPkg + raw.removePrefix(oldPkg)
+            }
+        }
+    }
+
     private fun rewritePermissionAttrIfRenamed(
         element: ResXmlElement,
         attrName: String,
+        resId: Int,
         oldPkg: String,
         newPkg: String,
         renamedPermissions: Set<String>
     ) {
-        val attr = element.searchAttributeByName(attrName) ?: return
+        val attr = element.searchAttributeByResourceId(resId)
+            ?: element.searchAttributeByName(attrName)
+            ?: return
         if (attr.valueType != ValueType.STRING) return
         val raw = attr.valueAsString.orEmpty()
         if (raw in renamedPermissions) {

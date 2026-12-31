@@ -267,7 +267,11 @@ object SplitApkMerger {
                 val name = attr.name.orEmpty()
                 name == "isSplitRequired" ||
                     name == "requiredSplitTypes" ||
-                    name == "splitTypes"
+                    name == "splitTypes" ||
+                    name == "isolatedSplits" ||
+                    name == "split" ||
+                    name == "configForSplit" ||
+                    name == "isFeatureSplit"
             }
             val usesSplitToRemove = mutableListOf<ResXmlElement>()
             val topIt = root.getElements()
@@ -285,7 +289,9 @@ object SplitApkMerger {
                     val name = attr.name.orEmpty()
                     name == "isSplitRequired" ||
                         name == "requiredSplitTypes" ||
-                        name == "splitTypes"
+                        name == "splitTypes" ||
+                        name == "isolatedSplits" ||
+                        name == "testOnly"
                 }
                 val toRemove = mutableListOf<ResXmlElement>()
                 val metaIt = appElem.getElements("meta-data")
