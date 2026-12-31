@@ -58,7 +58,7 @@
                 android:fontFamily="monospace"
                 android:paddingHorizontal="9dp"
                 android:paddingVertical="5dp"
-                android:text="0/7 ACTIVE"
+                android:text="0/19 ACTIVE"
                 android:textColor="#94A3B8"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -487,7 +487,7 @@
                     app:cornerRadius="10dp" />
             </LinearLayout>
 
-            <!-- ═══ LIVE ENGINE HEALTH MONITOR (7/7 SIMULTANEOUS) ═══ -->
+            <!-- ═══ LIVE ENGINE HEALTH MONITOR (19/19 SIMULTANEOUS) ═══ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -500,7 +500,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
-                    android:text="LIVE ENGINE HEALTH MONITOR (7/7 UNIFIED)"
+                    android:text="@string/hub_engines_title_19"
                     android:textColor="#38BDF8"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />

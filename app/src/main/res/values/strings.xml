@@ -599,6 +599,7 @@
     <string name="hub_add_vps_btn">+ VPS</string>
     <string name="hub_engines_title">UNIFIED ENGINES (1-TAP CONTROL)</string>
     <string name="hub_engines_title_12">ALL 12 UNIFIED ENGINES (1-TAP)</string>
+    <string name="hub_engines_title_19">ALL 19 UNIFIED ENGINES (7 CORE + 12 CLASSIC)</string>
     <string name="hub_verify_title">YOUTUBE, GAMES &amp; DNS CHECK</string>
     <string name="hub_verify_btn">Test Apps</string>
     <string name="hub_nodes_title">FASTEST ANYCAST EDGE NODES</string>

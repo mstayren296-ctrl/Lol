@@ -37,7 +37,7 @@ import java.util.Locale
 
 /**
  * Single unified, 100% NO-ROOT Material 3 control hub for [UnifiedMasterForegroundService].
- * Displays an animated central START/STOP button, 7/7 simultaneous engine health badges,
+ * Displays an animated central START/STOP button, 19/19 simultaneous engine health badges,
  * live Ping/Jitter/Bandwidth/Loss telemetry, Wi-Fi + Cellular bonding status, live YouTube/App
  * verification, Anycast DNS switcher, and a collapsible Live API & Traffic Inspector.
  */
@@ -241,8 +241,9 @@ class UnifiedNetHubActivity : AppCompatActivity() {
 
         // Top badges
         val activeCount = m.activeEngineCount
-        binding.tvHubEngineCountBadge.text = "$activeCount/7 ACTIVE"
-        binding.tvHubEngineCountBadge.setTextColor(if (activeCount == 7) emerald else if (activeCount > 0) amber else muted)
+        val totalCount = m.totalEngineCount
+        binding.tvHubEngineCountBadge.text = "$activeCount/$totalCount ACTIVE"
+        binding.tvHubEngineCountBadge.setTextColor(if (activeCount == totalCount) emerald else if (activeCount > 0) amber else muted)
 
         // Hero animated START / STOP button
         when {
@@ -252,7 +253,7 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 binding.ivHubPowerIcon.setColorFilter(amber)
                 binding.tvHubPowerLabel.text = if (ui.isRacing) "RACING…" else if (m.isRunning) "BOOTING…" else "STOPPING…"
                 binding.tvHubPowerSub.text = "128KB Direct NIO"
-                binding.tvHubStateKicker.text = "STARTING ALL 7 ENGINES…"
+                binding.tvHubStateKicker.text = "STARTING ALL $totalCount ENGINES…"
                 binding.tvHubStateKicker.setTextColor(amber)
             }
             m.isRunning -> {
@@ -261,8 +262,12 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 binding.ivHubPowerIcon.setColorFilter(emerald)
                 binding.tvHubPowerLabel.text = getString(R.string.hub_power_stop)
                 binding.tvHubPowerSub.text = getString(R.string.hub_power_sub_on)
-                binding.tvHubStateKicker.text = "ALL 7/7 ENGINES ACTIVE"
-                binding.tvHubStateKicker.setTextColor(emerald)
+                binding.tvHubStateKicker.text = if (activeCount == totalCount) {
+                    "ALL $totalCount/$totalCount ENGINES ACTIVE"
+                } else {
+                    "$activeCount/$totalCount ACTIVE • AUTO-HEALING"
+                }
+                binding.tvHubStateKicker.setTextColor(if (activeCount == totalCount) emerald else amber)
             }
             else -> {
                 stopPulseAnimation()
@@ -319,7 +324,7 @@ class UnifiedNetHubActivity : AppCompatActivity() {
         binding.btnHubVerifyApps.isEnabled = !ui.isVerifying
         binding.btnHubVerifyApps.text = if (ui.isVerifying) "Testing…" else getString(R.string.hub_verify_btn)
 
-        // 7/7 Engine Health Monitor
+        // 19/19 Engine Health Monitor
         renderEngineHealth(m.engines)
 
         // Ranked Anycast Nodes
@@ -359,66 +364,76 @@ class UnifiedNetHubActivity : AppCompatActivity() {
 
     private fun renderEngineHealth(engines: List<EngineStatus>) {
         val container = binding.layoutHubEnginesContainer
-        container.removeAllViews()
         val dp = resources.displayMetrics.density
         val emerald = Color.parseColor("#10B981")
         val amber = Color.parseColor("#F59E0B")
         val muted = Color.parseColor("#94A3B8")
+        val white = Color.parseColor("#E2E8F0")
 
-        for (engine in engines) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_hub_tile)
-                val padH = (11 * dp).toInt()
-                val padV = (8 * dp).toInt()
-                setPadding(padH, padV, padH, padV)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (5 * dp).toInt() }
+        // Reuse row views in-place to avoid flicker during 1s watchdog updates
+        if (container.childCount != engines.size) {
+            container.removeAllViews()
+            repeat(engines.size) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.bg_hub_tile)
+                    val padH = (11 * dp).toInt()
+                    val padV = (8 * dp).toInt()
+                    setPadding(padH, padV, padH, padV)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (5 * dp).toInt() }
+                }
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val tvTitle = TextView(this).apply {
+                    textSize = 11.5f
+                    paint.isFakeBoldText = true
+                }
+                val tvDetail = TextView(this).apply {
+                    setTextColor(muted)
+                    textSize = 10f
+                }
+                col.addView(tvTitle)
+                col.addView(tvDetail)
+                val tvBadge = TextView(this).apply {
+                    textSize = 10f
+                    typeface = android.graphics.Typeface.MONOSPACE
+                    paint.isFakeBoldText = true
+                }
+                row.addView(col)
+                row.addView(tvBadge)
+                container.addView(row)
             }
+        }
 
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
+        engines.forEachIndexed { idx, engine ->
+            val row = container.getChildAt(idx) as? LinearLayout ?: return@forEachIndexed
+            val col = row.getChildAt(0) as? LinearLayout ?: return@forEachIndexed
+            val tvTitle = col.getChildAt(0) as? TextView ?: return@forEachIndexed
+            val tvDetail = col.getChildAt(1) as? TextView ?: return@forEachIndexed
+            val tvBadge = row.getChildAt(1) as? TextView ?: return@forEachIndexed
+
             val dotColor = when (engine.health) {
                 EngineHealth.ACTIVE -> emerald
                 EngineHealth.STARTING -> amber
-                EngineHealth.DEGRADED -> Color.parseColor("#F87171")
+                EngineHealth.DEGRADED -> amber
                 EngineHealth.OFF -> muted
             }
-            val tvTitle = TextView(this).apply {
-                text = "● ${engine.number}. ${engine.name}"
-                setTextColor(if (engine.health == EngineHealth.ACTIVE) emerald else Color.parseColor("#E2E8F0"))
-                textSize = 11.5f
-                paint.isFakeBoldText = true
+            tvTitle.text = "● ${engine.number}. ${engine.name}"
+            tvTitle.setTextColor(if (engine.health == EngineHealth.ACTIVE) emerald else white)
+            tvDetail.text = engine.metricLine
+            tvBadge.text = when (engine.health) {
+                EngineHealth.ACTIVE -> "ACTIVE"
+                EngineHealth.STARTING -> "INIT"
+                EngineHealth.DEGRADED -> "HEAL"
+                EngineHealth.OFF -> "OFF"
             }
-            val tvDetail = TextView(this).apply {
-                text = engine.metricLine
-                setTextColor(muted)
-                textSize = 10f
-            }
-            col.addView(tvTitle)
-            col.addView(tvDetail)
-
-            val tvBadge = TextView(this).apply {
-                text = when (engine.health) {
-                    EngineHealth.ACTIVE -> "ACTIVE"
-                    EngineHealth.STARTING -> "INIT"
-                    EngineHealth.DEGRADED -> "WARN"
-                    EngineHealth.OFF -> "OFF"
-                }
-                setTextColor(dotColor)
-                textSize = 10f
-                typeface = android.graphics.Typeface.MONOSPACE
-                paint.isFakeBoldText = true
-            }
-
-            row.addView(col)
-            row.addView(tvBadge)
-            container.addView(row)
+            tvBadge.setTextColor(dotColor)
         }
     }
 

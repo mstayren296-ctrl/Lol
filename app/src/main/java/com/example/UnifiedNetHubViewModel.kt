@@ -67,7 +67,7 @@ class UnifiedNetHubViewModel(application: Application) : AndroidViewModel(applic
 
     /**
      * Races Anycast DNS nodes in parallel, then launches the single [UnifiedMasterForegroundService]
-     * so all 7 engines start together cleanly and never conflict.
+     * so all 19 engines (7 core + 12 classic) start together cleanly and never conflict.
      */
     fun startUnifiedEngine(onNeedVpnPermission: (Intent, GpnEdgeNode) -> Unit) {
         if (_uiState.value.master.isTransitioning) return
@@ -114,14 +114,14 @@ class UnifiedNetHubViewModel(application: Application) : AndroidViewModel(applic
             upstreamName = node.name
         )
         _uiState.update {
-            it.copy(toastMessage = "Starting all 7/7 engines (${node.name})…")
+            it.copy(toastMessage = "Starting all 19/19 engines (${node.name})…")
         }
     }
 
     fun stopUnifiedEngine() {
         UnifiedMasterForegroundService.stop(getApplication())
         _uiState.update {
-            it.copy(toastMessage = "Stopping all 7 engines cleanly…")
+            it.copy(toastMessage = "Stopping all 19 engines cleanly…")
         }
     }
 
