@@ -554,4 +554,52 @@
     <string name="gpn_kernel_title">HFT Kernel &amp; Wi-Fi Overdrive (Root / Shizuku)</string>
     <string name="gpn_console_title">GPN-ZERO LIVE CONSOLE</string>
     <string name="gpn_console_idle">Ready to race Anycast Edge nodes…</string>
+
+    <!-- IMMORTAL-ZERO Persistent Daemon -->
+    <string name="action_immortal_zero">IMMORTAL-ZERO Daemon</string>
+    <string name="immortal_title">IMMORTAL-ZERO Daemon</string>
+    <string name="immortal_subtitle">24/7 Persistent Engine &amp; Boot Guard</string>
+    <string name="immortal_refresh_desc">Refresh Doze and exact alarm status</string>
+    <string name="immortal_channel_name">IMMORTAL-ZERO Persistent Engine</string>
+    <string name="immortal_channel_desc">Keeps low-latency CPU and Wi-Fi locks active with live ping monitoring</string>
+    <string name="immortal_hero_kicker">START_STICKY • WAKELOCK • WIFI LOW-LATENCY</string>
+    <string name="immortal_hero_desc">Holds partial WakeLock and WIFI_MODE_FULL_LOW_LATENCY in the background, restarts via AlarmManager if swiped from Recents, and re-applies your saved profile on reboot.</string>
+    <string name="immortal_start_btn">LOCK &amp; START DAEMON</string>
+    <string name="immortal_stop_engine">Stop Engine</string>
+    <string name="immortal_telemetry_title">LIVE LOCK &amp; PING TELEMETRY</string>
+    <string name="immortal_immunity_title">DOZE &amp; TASK-REMOVAL IMMUNITY</string>
+    <string name="immortal_battery_btn">Whitelist Battery</string>
+    <string name="immortal_exact_alarm_btn">Exact Alarm</string>
+    <string name="immortal_profile_title">SAVED KERNEL &amp; BOOT PROFILE</string>
+    <string name="immortal_profile_godmode">GOD-MODE (BBR + busy_poll + DSCP EF + Radio Lock)</string>
+    <string name="immortal_profile_bbr">BBR Low-Latency (sysctl + Wi-Fi power_save off)</string>
+    <string name="immortal_profile_lock_only">WakeLock + Wi-Fi Low-Latency Only (Non-Root)</string>
+    <string name="immortal_boot_toggle">Auto-start on BOOT_COMPLETED &amp; LOCKED_BOOT</string>
+    <string name="immortal_vpn_restore_toggle">Auto-restore GPN-ZERO VPN if permitted</string>
+    <string name="immortal_reapply_btn">Re-Apply Saved Profile Now</string>
+    <string name="immortal_console_title">IMMORTAL-ZERO DAEMON CONSOLE</string>
+    <string name="immortal_console_idle">Daemon standby. Tap Lock &amp; Start Daemon to begin…</string>
+    <string name="immortal_copy_logs_desc">Copy daemon console logs</string>
+
+    <!-- Unified Internet Turbo Hub (One-Tap All-in-One) -->
+    <string name="action_unified_net_hub">Internet Turbo</string>
+    <string name="hub_title">Internet Turbo Hub</string>
+    <string name="hub_subtitle">All-in-One • Non-Root Ready</string>
+    <string name="hub_refresh_desc">Refresh status and re-race edge routes</string>
+    <string name="hub_kicker_standby">ONE-TAP INTERNET ENGINE • READY</string>
+    <string name="hub_kicker_active">ALL ENGINES LOCKED ACTIVE</string>
+    <string name="hub_power_desc">Start or stop all internet turbo engines together</string>
+    <string name="hub_power_start">START</string>
+    <string name="hub_power_stop">STOP</string>
+    <string name="hub_power_sub_off">TAP TO BOOST</string>
+    <string name="hub_power_sub_on">TAP TO TURN OFF</string>
+    <string name="hub_hero_hint">Tap START to enable route race, VPN, WakeLock, Wi-Fi lock &amp; daemon together — no root required.</string>
+    <string name="hub_battery_btn">Battery OK</string>
+    <string name="hub_rerace_btn">Re-Race</string>
+    <string name="hub_add_vps_btn">+ VPS</string>
+    <string name="hub_engines_title">UNIFIED ENGINES (1-TAP CONTROL)</string>
+    <string name="hub_nodes_title">FASTEST ANYCAST EDGE NODES</string>
+    <string name="hub_console_title">LIVE ENGINE LOG</string>
+    <string name="hub_console_idle">Ready. Tap START to activate every internet feature together…</string>
+    <string name="hub_copy_logs_desc">Copy Internet Turbo logs</string>
 </resources>

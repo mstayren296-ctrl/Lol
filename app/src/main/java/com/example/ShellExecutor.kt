@@ -8,9 +8,9 @@ import java.io.InputStreamReader
 import java.util.Locale
 
 enum class ExecutionMode(val badgeLabel: String) {
-    ROOT("ROOT MODE"),
-    SHIZUKU("SHIZUKU ADB MODE"),
-    READ_ONLY("NO PRIVILEGE")
+    ROOT("ROOT BOOST"),
+    SHIZUKU("SHIZUKU BOOST"),
+    READ_ONLY("NON-ROOT MODE")
 }
 
 data class CommandResult(
@@ -37,19 +37,29 @@ data class CommandResult(
  * Unified privilege detection & async shell execution engine for hardware Wi-Fi tuning
  * and Linux kernel sysctl optimization.
  *
+ * Non-root safe by default: never triggers an unsolicited `su` popup.
  * Priority order:
- *   1. Root (su via topjohnwu/libsu)
+ *   1. Already-granted Root (cached libsu shell only)
  *   2. Shizuku API (ADB shell UID 2000 UserService)
- *   3. Read-Only Fallback (unprivileged process for /proc & ping diagnostics)
+ *   3. Non-Root Safe Mode (all VPN, WakeLock, Wi-Fi lock & ping race features run natively)
  */
 object ShellExecutor {
 
     private const val SHIZUKU_EXIT_MARKER = "__APKEX_RC__:"
     private const val SHIZUKU_ERR_MARKER = "__APKEX_STDERR__:"
+    private val SU_PATHS = listOf(
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/system/su",
+        "/system/bin/.ext/.su",
+        "/data/local/su",
+        "/data/local/bin/su",
+        "/data/local/xbin/su"
+    )
 
     /**
-     * Detects the highest privilege execution mode currently available.
-     * Callers using Shizuku should bind the service first if permission is already granted.
+     * Detects the highest privilege execution mode currently available WITHOUT prompting for root.
      */
     suspend fun detectMode(): ExecutionMode = withContext(Dispatchers.IO) {
         if (isRootAvailable()) return@withContext ExecutionMode.ROOT
@@ -57,9 +67,22 @@ object ShellExecutor {
         ExecutionMode.READ_ONLY
     }
 
+    fun hasSuBinary(): Boolean = SU_PATHS.any { path ->
+        try {
+            java.io.File(path).exists()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Returns true ONLY if an `su` binary exists AND a root shell is already cached/granted.
+     * Never spawns a new `su` process, avoiding unsolicited root dialogs on normal phones.
+     */
     fun isRootAvailable(): Boolean {
+        if (!hasSuBinary()) return false
         return try {
-            Shell.getShell().isRoot
+            Shell.getCachedShell()?.isRoot == true
         } catch (_: Throwable) {
             false
         }
