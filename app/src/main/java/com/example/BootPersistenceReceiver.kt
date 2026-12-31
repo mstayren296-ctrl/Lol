@@ -35,14 +35,25 @@ class BootPersistenceReceiver : BroadcastReceiver() {
         }
 
         try {
-            val serviceIntent = Intent(context, ImmortalZeroService::class.java).apply {
-                this.action = ImmortalZeroService.ACTION_BOOT_RESTORE
+            val vpnPrepared = try {
+                android.net.VpnService.prepare(context) == null
+            } catch (_: Exception) {
+                false
+            }
+            val serviceIntent = if (vpnPrepared) {
+                Intent(context, UnifiedMasterForegroundService::class.java).apply {
+                    this.action = UnifiedMasterForegroundService.ACTION_START
+                }
+            } else {
+                Intent(context, ImmortalZeroService::class.java).apply {
+                    this.action = ImmortalZeroService.ACTION_BOOT_RESTORE
+                }
             }
             ContextCompat.startForegroundService(context, serviceIntent)
-            Log.i(TAG, "Triggered ImmortalZeroService boot restore from $action")
+            Log.i(TAG, "Triggered boot restore (unifiedVpn=$vpnPrepared) from $action")
         } catch (e: Exception) {
             ImmortalDaemonPrefs.recordRestart(context, "Boot restore blocked: ${e.javaClass.simpleName}")
-            Log.w(TAG, "Unable to start ImmortalZeroService on $action", e)
+            Log.w(TAG, "Unable to start service on $action", e)
         }
     }
 }

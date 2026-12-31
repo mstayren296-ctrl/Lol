@@ -44,7 +44,7 @@
                 android:fontFamily="monospace"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
-                android:text="● NON-ROOT SAFE"
+                android:text="● 100% NO-ROOT NIO"
                 android:textColor="#10B981"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -58,7 +58,7 @@
                 android:fontFamily="monospace"
                 android:paddingHorizontal="9dp"
                 android:paddingVertical="5dp"
-                android:text="0/5 ACTIVE"
+                android:text="0/7 ACTIVE"
                 android:textColor="#94A3B8"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -99,16 +99,16 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- ═══ HERO: ONE-TAP MASTER POWER BUTTON ═══ -->
+            <!-- ═══ HERO: ANIMATED MASTER START / STOP BUTTON ═══ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_hub_hero"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingHorizontal="18dp"
-                android:paddingTop="22dp"
-                android:paddingBottom="18dp">
+                android:paddingHorizontal="16dp"
+                android:paddingTop="20dp"
+                android:paddingBottom="16dp">
 
                 <TextView
                     android:id="@+id/tvHubStateKicker"
@@ -121,77 +121,79 @@
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
-                <!-- Single Giant Master Start / Stop Button -->
-                <LinearLayout
-                    android:id="@+id/btnHubMasterPower"
-                    android:layout_width="156dp"
-                    android:layout_height="156dp"
-                    android:layout_marginTop="16dp"
-                    android:background="@drawable/bg_hub_power_off"
-                    android:clickable="true"
-                    android:contentDescription="@string/hub_power_desc"
-                    android:focusable="true"
-                    android:foreground="?attr/selectableItemBackgroundBorderless"
-                    android:gravity="center"
-                    android:orientation="vertical">
+                <FrameLayout
+                    android:layout_width="176dp"
+                    android:layout_height="176dp"
+                    android:layout_marginTop="12dp">
 
-                    <ImageView
-                        android:id="@+id/ivHubPowerIcon"
-                        android:layout_width="42dp"
-                        android:layout_height="42dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_phantom_bolt"
-                        app:tint="#38BDF8" />
+                    <View
+                        android:id="@+id/viewHubPulseRing"
+                        android:layout_width="172dp"
+                        android:layout_height="172dp"
+                        android:layout_gravity="center"
+                        android:alpha="0"
+                        android:background="@drawable/bg_hub_power_on" />
 
-                    <TextView
-                        android:id="@+id/tvHubPowerLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:fontFamily="monospace"
-                        android:letterSpacing="0.06"
-                        android:text="@string/hub_power_start"
-                        android:textColor="#F8FAFC"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                    <LinearLayout
+                        android:id="@+id/btnHubMasterPower"
+                        android:layout_width="154dp"
+                        android:layout_height="154dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_hub_power_off"
+                        android:clickable="true"
+                        android:contentDescription="@string/hub_power_desc"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackgroundBorderless"
+                        android:gravity="center"
+                        android:orientation="vertical">
 
-                    <TextView
-                        android:id="@+id/tvHubPowerSub"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:fontFamily="monospace"
-                        android:text="@string/hub_power_sub_off"
-                        android:textColor="#94A3B8"
-                        android:textSize="9.5sp" />
-                </LinearLayout>
+                        <ImageView
+                            android:id="@+id/ivHubPowerIcon"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_phantom_bolt"
+                            app:tint="#38BDF8" />
+
+                        <TextView
+                            android:id="@+id/tvHubPowerLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:fontFamily="monospace"
+                            android:letterSpacing="0.06"
+                            android:text="@string/hub_power_start"
+                            android:textColor="#F8FAFC"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvHubPowerSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="monospace"
+                            android:text="@string/hub_power_sub_off"
+                            android:textColor="#94A3B8"
+                            android:textSize="9.5sp" />
+                    </LinearLayout>
+                </FrameLayout>
 
                 <TextView
-                    android:id="@+id/tvHubLivePingHero"
+                    android:id="@+id/tvHubStatusNote"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:fontFamily="monospace"
-                    android:text="-- ms"
-                    android:textColor="#F8FAFC"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvHubActiveNodeLine"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="8dp"
                     android:gravity="center"
                     android:text="@string/hub_hero_hint"
                     android:textColor="#94A3B8"
                     android:textSize="11.5sp" />
 
-                <!-- Mini Metrics Strip -->
+                <!-- Direct-Memory Bus vs Router Link Speed Banner -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -202,55 +204,26 @@
                         android:background="@drawable/bg_hub_tile"
                         android:gravity="center_horizontal"
                         android:orientation="vertical"
-                        android:padding="9dp">
+                        android:padding="10dp">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="ISP BASE"
+                            android:text="DIRECT MEM BUS (128KB)"
                             android:textColor="#64748B"
-                            android:textSize="9sp" />
+                            android:textSize="8.5sp" />
 
                         <TextView
-                            android:id="@+id/tvHubIspPing"
+                            android:id="@+id/tvHubMemoryBus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:fontFamily="monospace"
+                            android:maxLines="1"
                             android:text="—"
-                            android:textColor="#CBD5E1"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_hub_tile"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical"
-                        android:padding="9dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="monospace"
-                            android:text="MIN / MAX"
-                            android:textColor="#64748B"
-                            android:textSize="9sp" />
-
-                        <TextView
-                            android:id="@+id/tvHubMinMax"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="monospace"
-                            android:text="—"
-                            android:textColor="#38BDF8"
-                            android:textSize="11.5sp"
+                            android:textColor="#10B981"
+                            android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -262,31 +235,148 @@
                         android:background="@drawable/bg_hub_tile"
                         android:gravity="center_horizontal"
                         android:orientation="vertical"
-                        android:padding="9dp">
+                        android:padding="10dp">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="DELTA / LOSS"
+                            android:text="LOCAL LOOP / CACHE"
                             android:textColor="#64748B"
-                            android:textSize="9sp" />
+                            android:textSize="8.5sp" />
 
                         <TextView
-                            android:id="@+id/tvHubDeltaLoss"
+                            android:id="@+id/tvHubLocalLoop"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="—"
+                            android:textColor="#38BDF8"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 3-Tile Real-Time Telemetry Strip -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_hub_tile"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="8dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="PING / JITTER"
+                            android:textColor="#64748B"
+                            android:textSize="8.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvHubPingJitter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
                             android:text="—"
                             android:textColor="#10B981"
                             android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_hub_tile"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="8dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="BANDWIDTH"
+                            android:textColor="#64748B"
+                            android:textSize="8.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvHubBandwidth"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="—"
+                            android:textColor="#38BDF8"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_hub_tile"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="8dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="LOSS %"
+                            android:textColor="#64748B"
+                            android:textSize="8.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvHubLoss"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="0.0%"
+                            android:textColor="#10B981"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
+
+                <!-- Wi-Fi Hardware & Bonding Info Strip -->
+                <TextView
+                    android:id="@+id/tvHubHardwareLine"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_hub_tile"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp"
+                    android:textColor="#CBD5E1"
+                    android:textSize="10sp"
+                    tools:text="WI-FI + 5G BONDED • 5 GHz • 866 Mbps • -54 dBm • MTU 1380" />
             </LinearLayout>
 
-            <!-- ═══ QUICK ACTION BUTTONS ═══ -->
+            <!-- ═══ QUICK ACTION BAR ═══ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -332,7 +422,7 @@
                     android:layout_width="0dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="4dp"
-                    android:layout_weight="0.9"
+                    android:layout_weight="0.85"
                     android:fontFamily="monospace"
                     android:maxLines="1"
                     android:paddingHorizontal="6dp"
@@ -343,7 +433,7 @@
                     app:strokeColor="#334155" />
             </LinearLayout>
 
-            <!-- ═══ LIVE YOUTUBE & GAME CONNECTIVITY VERIFY ═══ -->
+            <!-- ═══ LIVE YOUTUBE, GAMES & DNS VERIFY ═══ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -377,7 +467,7 @@
                         android:fontFamily="monospace"
                         android:textColor="#CBD5E1"
                         android:textSize="10.5sp"
-                        tools:text="YouTube: 38ms ✓ | Google: 31ms ✓" />
+                        tools:text="YouTube: 34ms ✓ | Google: 28ms ✓" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
@@ -397,7 +487,7 @@
                     app:cornerRadius="10dp" />
             </LinearLayout>
 
-            <!-- ═══ ALL 12 UNIFIED ENGINES STATUS ═══ -->
+            <!-- ═══ LIVE ENGINE HEALTH MONITOR (7/7 SIMULTANEOUS) ═══ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -410,19 +500,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
-                    android:text="@string/hub_engines_title_12"
+                    android:text="LIVE ENGINE HEALTH MONITOR (7/7 UNIFIED)"
                     android:textColor="#38BDF8"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvHubKernelNote"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:textColor="#94A3B8"
-                    android:textSize="11sp"
-                    tools:text="Non-Root Safe — 9/9 live engines ON (no root needed)" />
 
                 <LinearLayout
                     android:id="@+id/layoutHubEnginesContainer"
@@ -458,7 +539,7 @@
                     android:orientation="vertical" />
             </LinearLayout>
 
-            <!-- ═══ COMPACT LIVE LOG CONSOLE ═══ -->
+            <!-- ═══ COLLAPSIBLE LIVE API & TRAFFIC INSPECTOR ═══ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -468,17 +549,23 @@
                 android:padding="12dp">
 
                 <LinearLayout
+                    android:id="@+id/layoutInspectorHeader"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center_vertical"
+                    android:minHeight="48dp"
                     android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/tvHubInspectorTitle"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:fontFamily="monospace"
-                        android:text="@string/hub_console_title"
+                        android:text="▾ LIVE API &amp; TRAFFIC INSPECTOR (0)"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -496,7 +583,7 @@
                 <androidx.core.widget.NestedScrollView
                     android:id="@+id/scrollHubLogs"
                     android:layout_width="match_parent"
-                    android:layout_height="140dp"
+                    android:layout_height="170dp"
                     android:layout_marginTop="4dp"
                     android:background="@drawable/bg_hub_tile"
                     android:padding="10dp">
@@ -506,11 +593,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
-                        android:lineSpacingExtra="2dp"
+                        android:lineSpacingExtra="2.5dp"
                         android:text="@string/hub_console_idle"
                         android:textColor="#94A3B8"
                         android:textIsSelectable="true"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
                 </androidx.core.widget.NestedScrollView>
             </LinearLayout>
 

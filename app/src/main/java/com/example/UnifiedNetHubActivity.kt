@@ -1,6 +1,9 @@
 package com.example
 
 import android.Manifest
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -33,12 +36,10 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * **Unified Internet Turbo Hub** — single-screen, one-tap Start/Stop controller combining:
- *   - Parallel Anycast Edge Ping Race (`GpnRouteOptimizer`)
- *   - Low-Latency Edge Relay VPN `tun0` (`GpnVpnService`, `IPTOS_LOWDELAY 0x10`)
- *   - CPU WakeLock + Wi-Fi Low-Latency Lock (`ImmortalPowerHelper`)
- *   - 24/7 Persistent Daemon & Boot Guard (`ImmortalZeroService`)
- *   - Optional silent Kernel BBR / DSCP EF Boost (zero root prompts on non-root phones)
+ * Single unified, 100% NO-ROOT Material 3 control hub for [UnifiedMasterForegroundService].
+ * Displays an animated central START/STOP button, 7/7 simultaneous engine health badges,
+ * live Ping/Jitter/Bandwidth/Loss telemetry, Wi-Fi + Cellular bonding status, live YouTube/App
+ * verification, Anycast DNS switcher, and a collapsible Live API & Traffic Inspector.
  */
 class UnifiedNetHubActivity : AppCompatActivity() {
 
@@ -46,11 +47,12 @@ class UnifiedNetHubActivity : AppCompatActivity() {
     private val viewModel: UnifiedNetHubViewModel by viewModels()
 
     private var pendingVpnNode: GpnEdgeNode? = null
+    private var pulseAnimator: AnimatorSet? = null
 
     private val notificationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
-        triggerMasterStart()
+        triggerStart()
     }
 
     private val vpnPermLauncher = registerForActivityResult(
@@ -79,12 +81,16 @@ class UnifiedNetHubActivity : AppCompatActivity() {
         applyWindowInsets()
         setupListeners()
         observeState()
-        viewModel.initialize()
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.refreshDozeStatus()
+    }
+
+    override fun onStop() {
+        stopPulseAnimation()
+        super.onStop()
     }
 
     private fun applyWindowInsets() {
@@ -101,43 +107,38 @@ class UnifiedNetHubActivity : AppCompatActivity() {
         binding.toolbarHub.setNavigationOnClickListener { finish() }
         binding.btnHubRefresh.setOnClickListener {
             viewModel.refreshDozeStatus()
-            viewModel.reRaceRoutesOnly()
+            viewModel.reRaceNodes()
         }
 
         binding.btnHubMasterPower.setOnClickListener {
-            val state = viewModel.uiState.value
-            if (state.isTransitioning) return@setOnClickListener
-            if (state.isMasterActive) {
-                viewModel.stopAllEngines()
+            val m = viewModel.uiState.value.master
+            if (m.isTransitioning) return@setOnClickListener
+            if (m.isRunning) {
+                viewModel.stopUnifiedEngine()
             } else {
                 requestNotifThenStart()
             }
         }
 
         binding.btnHubBattery.setOnClickListener {
-            val launched = ImmortalPowerHelper.requestIgnoreBatteryOptimizations(this)
-            if (!launched) {
+            if (!ImmortalPowerHelper.requestIgnoreBatteryOptimizations(this)) {
                 Toast.makeText(this, "Could not open battery settings.", Toast.LENGTH_SHORT).show()
             }
         }
 
-        binding.btnHubReRace.setOnClickListener {
-            viewModel.reRaceRoutesOnly()
-        }
+        binding.btnHubReRace.setOnClickListener { viewModel.reRaceNodes() }
+        binding.btnHubVerifyApps.setOnClickListener { viewModel.verifyInternetAndApps() }
+        binding.btnHubAddVps.setOnClickListener { showAddPrivateRelayDialog() }
 
-        binding.btnHubVerifyApps.setOnClickListener {
-            viewModel.verifyInternetAndApps()
-        }
-
-        binding.btnHubAddVps.setOnClickListener {
-            showAddPrivateRelayDialog()
+        binding.layoutInspectorHeader.setOnClickListener {
+            viewModel.toggleInspectorExpanded()
         }
 
         binding.btnHubCopyLogs.setOnClickListener {
             val logs = binding.tvHubLogs.text?.toString().orEmpty()
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("internet_turbo_logs", logs))
-            Toast.makeText(this, "Logs copied.", Toast.LENGTH_SHORT).show()
+            cm.setPrimaryClip(ClipData.newPlainText("unified_inspector_logs", logs))
+            Toast.makeText(this, "Inspector logs copied.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -152,14 +153,46 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 return
             }
         }
-        triggerMasterStart()
+        triggerStart()
     }
 
-    private fun triggerMasterStart() {
-        viewModel.startAllEngines { prepareIntent, node ->
+    private fun triggerStart() {
+        viewModel.startUnifiedEngine { prepareIntent, node ->
             pendingVpnNode = node
             vpnPermLauncher.launch(prepareIntent)
         }
+    }
+
+    private fun startPulseAnimation() {
+        if (pulseAnimator?.isRunning == true) return
+        val ring = binding.viewHubPulseRing
+        val sx = ObjectAnimator.ofFloat(ring, View.SCALE_X, 0.92f, 1.08f).apply {
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            duration = 1400L
+        }
+        val sy = ObjectAnimator.ofFloat(ring, View.SCALE_Y, 0.92f, 1.08f).apply {
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            duration = 1400L
+        }
+        val alpha = ObjectAnimator.ofFloat(ring, View.ALPHA, 0.55f, 0.0f).apply {
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            duration = 1400L
+        }
+        pulseAnimator = AnimatorSet().apply {
+            playTogether(sx, sy, alpha)
+            start()
+        }
+    }
+
+    private fun stopPulseAnimation() {
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+        binding.viewHubPulseRing.alpha = 0f
+        binding.viewHubPulseRing.scaleX = 1f
+        binding.viewHubPulseRing.scaleY = 1f
     }
 
     private fun showAddPrivateRelayDialog() {
@@ -170,11 +203,11 @@ class UnifiedNetHubActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, 0)
         }
         val etLabel = EditText(this).apply {
-            hint = "Relay Name (e.g. Singapore VPS)"
+            hint = "Node Name (e.g. Custom DNS)"
             setSingleLine(true)
         }
         val etEndpoint = EditText(this).apply {
-            hint = "IP:Port (e.g. 203.0.113.10:51820)"
+            hint = "IP:Port (e.g. 1.1.1.1:53)"
             setSingleLine(true)
         }
         container.addView(etLabel)
@@ -199,47 +232,40 @@ class UnifiedNetHubActivity : AppCompatActivity() {
         }
     }
 
-    private fun render(state: UnifiedNetHubState) {
+    private fun render(ui: UnifiedHubUiState) {
+        val m = ui.master
         val emerald = Color.parseColor("#10B981")
         val cyan = Color.parseColor("#38BDF8")
         val amber = Color.parseColor("#F59E0B")
         val muted = Color.parseColor("#94A3B8")
 
-        // Top mode & active engine badges — friendly non-root wording
-        binding.tvHubModeBadge.text = when (state.executionMode) {
-            ExecutionMode.ROOT -> "● ROOT + TURBO"
-            ExecutionMode.SHIZUKU -> "● SHIZUKU + TURBO"
-            ExecutionMode.READ_ONLY -> "● NON-ROOT SAFE"
-        }
-        binding.tvHubModeBadge.setTextColor(
-            when (state.executionMode) {
-                ExecutionMode.ROOT, ExecutionMode.READ_ONLY -> emerald
-                ExecutionMode.SHIZUKU -> amber
-            }
-        )
-        val count = state.activeEngineCount
-        binding.tvHubEngineCountBadge.text = "$count/12 ACTIVE"
-        binding.tvHubEngineCountBadge.setTextColor(if (state.isMasterActive) emerald else muted)
+        // Top badges
+        val activeCount = m.activeEngineCount
+        binding.tvHubEngineCountBadge.text = "$activeCount/7 ACTIVE"
+        binding.tvHubEngineCountBadge.setTextColor(if (activeCount == 7) emerald else if (activeCount > 0) amber else muted)
 
-        // Hero Master Power Button
+        // Hero animated START / STOP button
         when {
-            state.isTransitioning -> {
+            m.isTransitioning || ui.isRacing -> {
+                stopPulseAnimation()
                 binding.btnHubMasterPower.setBackgroundResource(R.drawable.bg_hub_power_off)
                 binding.ivHubPowerIcon.setColorFilter(amber)
-                binding.tvHubPowerLabel.text = if (state.isMasterActive) "STOPPING…" else "STARTING…"
-                binding.tvHubPowerSub.text = "Please wait…"
-                binding.tvHubStateKicker.text = "SWITCHING ENGINES…"
+                binding.tvHubPowerLabel.text = if (ui.isRacing) "RACING…" else if (m.isRunning) "BOOTING…" else "STOPPING…"
+                binding.tvHubPowerSub.text = "128KB Direct NIO"
+                binding.tvHubStateKicker.text = "STARTING ALL 7 ENGINES…"
                 binding.tvHubStateKicker.setTextColor(amber)
             }
-            state.isMasterActive -> {
+            m.isRunning -> {
+                startPulseAnimation()
                 binding.btnHubMasterPower.setBackgroundResource(R.drawable.bg_hub_power_on)
                 binding.ivHubPowerIcon.setColorFilter(emerald)
                 binding.tvHubPowerLabel.text = getString(R.string.hub_power_stop)
                 binding.tvHubPowerSub.text = getString(R.string.hub_power_sub_on)
-                binding.tvHubStateKicker.text = getString(R.string.hub_kicker_active)
+                binding.tvHubStateKicker.text = "ALL 7/7 ENGINES ACTIVE"
                 binding.tvHubStateKicker.setTextColor(emerald)
             }
             else -> {
+                stopPulseAnimation()
                 binding.btnHubMasterPower.setBackgroundResource(R.drawable.bg_hub_power_off)
                 binding.ivHubPowerIcon.setColorFilter(cyan)
                 binding.tvHubPowerLabel.text = getString(R.string.hub_power_start)
@@ -249,92 +275,102 @@ class UnifiedNetHubActivity : AppCompatActivity() {
             }
         }
 
-        // Live Ping & metrics
-        val ping = state.livePingMs
-        binding.tvHubLivePingHero.text = if (ping != null) {
-            String.format(Locale.ROOT, "%.1f ms", ping)
+        binding.tvHubStatusNote.text = m.statusNote
+
+        // Direct-Memory Bus & Local Loop metrics (real measured values)
+        binding.tvHubMemoryBus.text = if (m.memoryBusMbps > 0.0) {
+            String.format(Locale.ROOT, "%,.0f Mbps", m.memoryBusMbps)
         } else {
-            "-- ms"
+            "—"
         }
-        binding.tvHubLivePingHero.setTextColor(
+        binding.tvHubLocalLoop.text = m.localLoopLatencyMs?.let {
+            String.format(Locale.ROOT, "%.2f ms", it)
+        } ?: "—"
+
+        // Real-time Telemetry Strip
+        val pStr = m.livePingMs?.let { String.format(Locale.ROOT, "%.0f", it) } ?: "—"
+        val jStr = m.jitterMs?.let { String.format(Locale.ROOT, "±%.0f", it) } ?: "—"
+        binding.tvHubPingJitter.text = if (m.livePingMs != null) "${pStr}ms / $jStr" else "—"
+        binding.tvHubBandwidth.text = if (m.downBandwidthMbps > 0.0) {
+            String.format(Locale.ROOT, "↓%.0f ↑%.0f", m.downBandwidthMbps, m.upBandwidthMbps)
+        } else {
+            "—"
+        }
+        binding.tvHubLoss.text = String.format(Locale.ROOT, "%.1f%%", m.packetLossPct)
+        binding.tvHubLoss.setTextColor(
             when {
-                ping == null -> Color.parseColor("#F8FAFC")
-                ping < 35.0 -> emerald
-                ping < 75.0 -> amber
+                m.packetLossPct <= 1.0 -> emerald
+                m.packetLossPct <= 5.0 -> amber
                 else -> Color.parseColor("#F87171")
             }
         )
 
-        binding.tvHubActiveNodeLine.text = if (state.isMasterActive && state.activeNode != null) {
-            "Locked Route: ${state.activeNode.name} (${state.activeNode.host})"
-        } else {
-            getString(R.string.hub_hero_hint)
-        }
+        val rssiStr = if (m.wifiRssiDbm != 0) "${m.wifiRssiDbm} dBm" else "—"
+        val grantedKb = if (m.grantedSocketBufBytes > 0) "${m.grantedSocketBufBytes / 1024}KB" else "—"
+        binding.tvHubHardwareLine.text =
+            "${m.bondingModeLabel} • ${m.wifiBandLabel} ${m.wifiLinkSpeedMbps} Mbps • $rssiStr • BUF $grantedKb • MTU ${m.activeMtu}"
 
-        binding.tvHubIspPing.text = state.directIspPingMs?.let { String.format(Locale.ROOT, "%.0fms", it) } ?: "—"
-        val minTxt = state.minPingMs?.let { String.format(Locale.ROOT, "%.0f", it) }
-        val maxTxt = state.maxPingMs?.let { String.format(Locale.ROOT, "%.0f", it) }
-        binding.tvHubMinMax.text = if (minTxt != null && maxTxt != null) "$minTxt/$maxTxt" else "—"
+        // Quick Actions
+        binding.btnHubBattery.isEnabled = !ui.dozeWhitelisted
+        binding.btnHubBattery.text = if (ui.dozeWhitelisted) "Doze OK ✓" else getString(R.string.hub_battery_btn)
+        binding.btnHubReRace.isEnabled = !ui.isRacing
+        binding.btnHubReRace.text = if (ui.isRacing) "Racing…" else getString(R.string.hub_rerace_btn)
+        binding.tvHubVerifySummary.text = ui.verifySummary
+        binding.btnHubVerifyApps.isEnabled = !ui.isVerifying
+        binding.btnHubVerifyApps.text = if (ui.isVerifying) "Testing…" else getString(R.string.hub_verify_btn)
 
-        val delta = state.latencyDeltaMs
-        val loss = state.packetLossPct
-        binding.tvHubDeltaLoss.text = when {
-            delta != null && loss != null -> {
-                val sign = if (delta >= 0) "-" else "+"
-                String.format(Locale.ROOT, "%s%.0fms/%.0f%%", sign, kotlin.math.abs(delta), loss)
+        // 7/7 Engine Health Monitor
+        renderEngineHealth(m.engines)
+
+        // Ranked Anycast Nodes
+        renderNodeList(ui.rankedNodes, m.activeUpstreamDns)
+
+        // Collapsible Live API & Traffic Inspector
+        val arrow = if (ui.inspectorExpanded) "▾" else "▸"
+        binding.tvHubInspectorTitle.text = "$arrow LIVE API & TRAFFIC INSPECTOR (${m.totalQueries} • ${m.cacheHits} hits)"
+        binding.scrollHubLogs.visibility = if (ui.inspectorExpanded) View.VISIBLE else View.GONE
+        if (ui.inspectorExpanded) {
+            binding.tvHubLogs.text = if (m.inspectorLogs.isEmpty()) {
+                getString(R.string.hub_console_idle)
+            } else {
+                m.inspectorLogs.takeLast(60).joinToString("\n") { log ->
+                    val tag = if (log.isCacheHit) "CACHE" else log.path
+                    String.format(
+                        Locale.ROOT,
+                        "[%s] %-4s %-10s %5.1fms  %s",
+                        log.timestamp,
+                        log.recordType,
+                        tag,
+                        log.latencyMs,
+                        log.hostname
+                    )
+                }
             }
-            loss != null -> String.format(Locale.ROOT, "%.0f%% loss", loss)
-            else -> "—"
+            binding.scrollHubLogs.post {
+                binding.scrollHubLogs.fullScroll(View.FOCUS_DOWN)
+            }
         }
 
-        // Quick action states
-        binding.btnHubBattery.isEnabled = !state.dozeWhitelisted
-        binding.btnHubBattery.text = if (state.dozeWhitelisted) "Doze OK ✓" else getString(R.string.hub_battery_btn)
-        binding.btnHubReRace.isEnabled = !state.isRacing
-        binding.btnHubReRace.text = if (state.isRacing) "Racing…" else getString(R.string.hub_rerace_btn)
-
-        // Live YouTube & App verification strip
-        binding.tvHubVerifySummary.text = state.verifySummary
-        binding.btnHubVerifyApps.isEnabled = !state.isVerifying
-        binding.btnHubVerifyApps.text = if (state.isVerifying) "Testing…" else getString(R.string.hub_verify_btn)
-
-        // All 12 Unified Engines Status
-        binding.tvHubKernelNote.text = state.kernelStatusNote
-        renderEngineList(state.engines)
-
-        // Ranked Edge Nodes
-        renderNodeList(state.rankedNodes, state.activeNode?.id)
-
-        // Console logs
-        binding.tvHubLogs.text = if (state.consoleLogs.isEmpty()) {
-            getString(R.string.hub_console_idle)
-        } else {
-            state.consoleLogs.joinToString("\n")
-        }
-        binding.scrollHubLogs.post {
-            binding.scrollHubLogs.fullScroll(View.FOCUS_DOWN)
-        }
-
-        state.toastMessage?.let { msg ->
+        ui.toastMessage?.let { msg ->
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             viewModel.consumeToast()
         }
     }
 
-    private fun renderEngineList(engines: List<HubEngineItem>) {
+    private fun renderEngineHealth(engines: List<EngineStatus>) {
         val container = binding.layoutHubEnginesContainer
         container.removeAllViews()
         val dp = resources.displayMetrics.density
         val emerald = Color.parseColor("#10B981")
-        val cyan = Color.parseColor("#38BDF8")
+        val amber = Color.parseColor("#F59E0B")
         val muted = Color.parseColor("#94A3B8")
 
-        for (item in engines) {
+        for (engine in engines) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setBackgroundResource(R.drawable.bg_hub_tile)
-                val padH = (10 * dp).toInt()
+                val padH = (11 * dp).toInt()
                 val padV = (8 * dp).toInt()
                 setPadding(padH, padV, padH, padV)
                 layoutParams = LinearLayout.LayoutParams(
@@ -347,20 +383,20 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
+            val dotColor = when (engine.health) {
+                EngineHealth.ACTIVE -> emerald
+                EngineHealth.STARTING -> amber
+                EngineHealth.DEGRADED -> Color.parseColor("#F87171")
+                EngineHealth.OFF -> muted
+            }
             val tvTitle = TextView(this).apply {
-                text = (if (item.isActive) "● " else "○ ") + item.title
-                setTextColor(
-                    when {
-                        item.isActive -> emerald
-                        item.isOptionalPrivileged -> cyan
-                        else -> Color.parseColor("#E2E8F0")
-                    }
-                )
+                text = "● ${engine.number}. ${engine.name}"
+                setTextColor(if (engine.health == EngineHealth.ACTIVE) emerald else Color.parseColor("#E2E8F0"))
                 textSize = 11.5f
                 paint.isFakeBoldText = true
             }
             val tvDetail = TextView(this).apply {
-                text = item.detail
+                text = engine.metricLine
                 setTextColor(muted)
                 textSize = 10f
             }
@@ -368,18 +404,13 @@ class UnifiedNetHubActivity : AppCompatActivity() {
             col.addView(tvDetail)
 
             val tvBadge = TextView(this).apply {
-                text = when {
-                    item.isActive -> "ON"
-                    item.isOptionalPrivileged -> "AUTO"
-                    else -> "OFF"
+                text = when (engine.health) {
+                    EngineHealth.ACTIVE -> "ACTIVE"
+                    EngineHealth.STARTING -> "INIT"
+                    EngineHealth.DEGRADED -> "WARN"
+                    EngineHealth.OFF -> "OFF"
                 }
-                setTextColor(
-                    when {
-                        item.isActive -> emerald
-                        item.isOptionalPrivileged -> cyan
-                        else -> Color.parseColor("#64748B")
-                    }
-                )
+                setTextColor(dotColor)
                 textSize = 10f
                 typeface = android.graphics.Typeface.MONOSPACE
                 paint.isFakeBoldText = true
@@ -391,12 +422,13 @@ class UnifiedNetHubActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderNodeList(nodes: List<GpnNodeProbeResult>, activeId: String?) {
+    private fun renderNodeList(nodes: List<GpnNodeProbeResult>, activeDns: String) {
         val container = binding.layoutHubNodesContainer
         container.removeAllViews()
         val dp = resources.displayMetrics.density
 
         for (item in nodes) {
+            val isActive = item.node.dnsServer == activeDns
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -408,11 +440,11 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (6 * dp).toInt() }
+                ).apply { topMargin = (5 * dp).toInt() }
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    viewModel.switchToNode(item.node) { prepareIntent, node ->
+                    viewModel.switchUpstreamNode(item.node) { prepareIntent, node ->
                         pendingVpnNode = node
                         vpnPermLauncher.launch(prepareIntent)
                     }
@@ -420,7 +452,7 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 setOnLongClickListener {
                     if (item.node.isPrivate) {
                         MaterialAlertDialogBuilder(this@UnifiedNetHubActivity)
-                            .setTitle("Remove Private Relay?")
+                            .setTitle("Remove Private Node?")
                             .setMessage("Remove ${item.node.name} (${item.node.host}:${item.node.port})?")
                             .setPositiveButton("Remove") { _, _ -> viewModel.removePrivateRelay(item.node.id) }
                             .setNegativeButton(R.string.action_cancel, null)
@@ -435,7 +467,7 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val prefix = when {
-                item.node.id == activeId -> "● "
+                isActive -> "● "
                 item.isFastest -> "★ "
                 item.node.isPrivate -> "◆ "
                 else -> ""
@@ -444,18 +476,18 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                 text = "$prefix${item.node.name}"
                 setTextColor(
                     when {
-                        item.node.id == activeId -> Color.parseColor("#10B981")
+                        isActive -> Color.parseColor("#10B981")
                         item.isFastest -> Color.parseColor("#38BDF8")
                         else -> Color.parseColor("#F8FAFC")
                     }
                 )
-                textSize = 12.5f
+                textSize = 12f
                 paint.isFakeBoldText = true
             }
             val tvMeta = TextView(this).apply {
-                text = "${item.node.region} • ${item.node.host}:${item.node.port}"
+                text = "${item.node.region} • ${item.node.dnsServer}"
                 setTextColor(Color.parseColor("#94A3B8"))
-                textSize = 10.5f
+                textSize = 10f
                 typeface = android.graphics.Typeface.MONOSPACE
             }
             col.addView(tvName)
@@ -472,7 +504,7 @@ class UnifiedNetHubActivity : AppCompatActivity() {
                         else -> Color.parseColor("#F59E0B")
                     }
                 )
-                textSize = 12f
+                textSize = 11.5f
                 typeface = android.graphics.Typeface.MONOSPACE
                 paint.isFakeBoldText = true
             }
