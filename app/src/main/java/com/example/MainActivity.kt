@@ -124,6 +124,38 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(this, LiveApiMonitorActivity::class.java))
                     true
                 }
+                R.id.action_radio_kernel -> {
+                    startActivity(Intent(this, RadioKernelActivity::class.java))
+                    true
+                }
+                R.id.action_phantom_vip -> {
+                    startActivity(Intent(this, PhantomEngineActivity::class.java))
+                    true
+                }
+                R.id.action_quantum_titan -> {
+                    startActivity(Intent(this, QuantumTitanActivity::class.java))
+                    true
+                }
+                R.id.action_nexus_zero -> {
+                    startActivity(Intent(this, NexusZeroActivity::class.java))
+                    true
+                }
+                R.id.action_omega_singularity -> {
+                    startActivity(Intent(this, OmegaSingularityActivity::class.java))
+                    true
+                }
+                R.id.action_apex_godmode -> {
+                    startActivity(Intent(this, ApexGodmodeActivity::class.java))
+                    true
+                }
+                R.id.action_virtual_nic -> {
+                    startActivity(Intent(this, VirtualNicActivity::class.java))
+                    true
+                }
+                R.id.action_gpn_zero -> {
+                    startActivity(Intent(this, GpnZeroActivity::class.java))
+                    true
+                }
                 R.id.action_system_storage -> {
                     startActivity(Intent(this, SystemStorageActivity::class.java))
                     true

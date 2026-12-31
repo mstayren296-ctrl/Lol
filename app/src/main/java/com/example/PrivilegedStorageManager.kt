@@ -148,6 +148,14 @@ object PrivilegedStorageManager {
         return "'" + value.replace("'", "'\\''") + "'"
     }
 
+    internal fun execShizukuRaw(command: String): Result<String> {
+        val svc = shizukuService
+            ?: return Result.failure(IllegalStateException("Shizuku service is not connected."))
+        return runCatching {
+            svc.execCommand(command).orEmpty()
+        }
+    }
+
     private suspend fun execPrivileged(
         mode: StorageAccessMode,
         command: String

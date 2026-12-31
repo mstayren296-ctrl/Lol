@@ -7,6 +7,46 @@
         android:title="@string/action_live_api_check"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/action_radio_kernel"
+        android:icon="@drawable/ic_radio_engine"
+        android:title="@string/action_radio_kernel"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_phantom_vip"
+        android:icon="@drawable/ic_phantom_bolt"
+        android:title="@string/action_phantom_vip"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_quantum_titan"
+        android:icon="@drawable/ic_phantom_bolt"
+        android:title="@string/action_quantum_titan"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_nexus_zero"
+        android:icon="@drawable/ic_radio_engine"
+        android:title="@string/action_nexus_zero"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_omega_singularity"
+        android:icon="@drawable/ic_phantom_bolt"
+        android:title="@string/action_omega_singularity"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_apex_godmode"
+        android:icon="@drawable/ic_radio_engine"
+        android:title="@string/action_apex_godmode"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_virtual_nic"
+        android:icon="@drawable/ic_network_monitor"
+        android:title="@string/action_virtual_nic"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_gpn_zero"
+        android:icon="@drawable/ic_phantom_bolt"
+        android:title="@string/action_gpn_zero"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_system_storage"
         android:icon="@drawable/ic_system_storage"
         android:title="@string/action_system_storage"

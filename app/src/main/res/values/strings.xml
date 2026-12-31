@@ -138,7 +138,9 @@
     <string name="cloner_building">Patching manifest &amp; signing cloned APK…</string>
     <string name="cloner_invalid_name">Please enter a valid app name.</string>
     <string name="cloner_invalid_package">Enter a valid package name (e.g. com.app.clone).</string>
-    <string name="cloner_bundle_warning">Split APK bundle (.apks) detected: cloning will patch &amp; sign base.apk as a standalone APK.</string>
+    <string name="cloner_bundle_warning">Split APK bundle (.apks) detected: cloning will merge all splits (native libs, resources &amp; DEX), strip split flags, align &amp; sign as a standalone APK.</string>
+    <string name="cloner_merging_splits">Merging split APK parts (native libs, resources &amp; DEX)…</string>
+    <string name="cloner_same_package_error">Choose a different package name from the original app.</string>
     <string name="global_search_hint">Search text, XML, DEX strings &amp; methods…</string>
     <string name="global_search_prompt">Enter at least 2 characters and tap search to scan all XML/text files and classes*.dex.</string>
     <string name="global_search_scanning">Scanning APK files &amp; DEX bytecode…</string>
@@ -342,4 +344,214 @@
     <string name="fn_app_lock">App Privacy Lock (Biometric / PIN)</string>
     <string name="api_filter_chip_video">Video Uploads</string>
     <string name="fn_live_api_check">Live API Check (Monitor Traffic)</string>
+
+    <!-- Pro Radio & Kernel Network Engine -->
+    <string name="action_radio_kernel">Radio &amp; Kernel</string>
+    <string name="radio_engine_title">Pro Radio &amp; Kernel Engine</string>
+    <string name="radio_engine_subtitle">APK Extra · Hardware &amp; Sysctl Tuner</string>
+    <string name="radio_grant_shizuku">Grant</string>
+    <string name="radio_refresh_desc">Refresh privilege mode and stats</string>
+    <string name="radio_telemetry_title">LIVE TELEMETRY &amp; BENCHMARK</string>
+    <string name="radio_metric_freq">FREQUENCY</string>
+    <string name="radio_metric_width">WIDTH</string>
+    <string name="radio_metric_link">LINK SPEED</string>
+    <string name="radio_metric_tx">TX POWER</string>
+    <string name="radio_metric_rssi">SIGNAL RSSI</string>
+    <string name="radio_ping_idle">Tap Test Latency to ping 1.1.1.1 (5 packets)</string>
+    <string name="radio_test_latency">Test Latency</string>
+    <string name="radio_section_a_title">A · WI-FI RADIO &amp; FREQUENCY BOOSTER</string>
+    <string name="radio_tx_title">TX Power Controller (dBm)</string>
+    <string name="radio_tx_auto">Auto</string>
+    <string name="radio_apply">Apply</string>
+    <string name="radio_ht40_title">Force 40MHz Channel Bonding (2.4GHz)</string>
+    <string name="radio_ht40_desc">Runs wpa_cli set ht40 1 &amp; reconfigure (backs up config first)</string>
+    <string name="radio_section_b_title">B · LINUX KERNEL TCP/IP &amp; BBR OPTIMIZER</string>
+    <string name="radio_congestion_title">TCP Congestion Control</string>
+    <string name="radio_buffer_title">Low-Latency &amp; 16MB Buffer Profile</string>
+    <string name="radio_buffer_spec">rmem_max=16777216  wmem_max=16777216\ntcp_rmem="4096 87380 16777216"\ntcp_wmem="4096 65536 16777216"\ntcp_low_latency=1  tcp_fastopen=3</string>
+    <string name="radio_terminal_title">Kernel Console</string>
+    <string name="radio_terminal_empty">Waiting for shell commands…</string>
+    <string name="radio_copy_logs">Copy terminal logs</string>
+    <string name="radio_clear_logs">Clear terminal logs</string>
+    <string name="radio_restore_defaults">Restore Defaults</string>
+    <string name="radio_restore_confirm_msg">This will reset TX power to Auto, disable HT40 forcing, switch TCP congestion control back to cubic, and restore default kernel socket buffers.</string>
+    <string name="radio_restore_confirm_action">Restore</string>
+
+    <!-- PHANTOM ZERO-LATENCY ENGINE (VIP) -->
+    <string name="action_phantom_vip">Phantom VIP Engine</string>
+    <string name="phantom_title">PHANTOM ENGINE</string>
+    <string name="phantom_subtitle">ZERO-LATENCY VIP · APK Extra</string>
+    <string name="phantom_vip_unlocked">VIP UNLOCKED</string>
+    <string name="phantom_lock_baseline">Lock Base</string>
+    <string name="phantom_radar_title">MICRO-JITTER RADAR • 500ms</string>
+    <string name="phantom_engage_all">ENGAGE PHANTOM VIP</string>
+    <string name="phantom_module_a_title">MODULE A · RADIO &amp; WMM OVERCLOCK</string>
+    <string name="phantom_powersave_title">Modem Sleep &amp; Power-Save Kill</string>
+    <string name="phantom_tx_title">TX Power Amplifier (15–30 dBm)</string>
+    <string name="phantom_module_b_title">MODULE B · ZERO-LATENCY KERNEL &amp; PRIORITY</string>
+    <string name="phantom_dscp_title">VIP Game Packet Fast-Lane (DSCP EF / AC_VO)</string>
+    <string name="phantom_qdisc_title">FQ_CODEL / CAKE Anti-Bufferbloat</string>
+    <string name="phantom_kernel_title">Sub-Millisecond Kernel TCP/UDP Profile</string>
+    <string name="phantom_irq_title">Wi-Fi IRQ Big-Core CPU Pinning (Root VIP)</string>
+    <string name="phantom_mtu_title">Dynamic Gaming MTU Presets</string>
+    <string name="phantom_console_idle">Awaiting kernel commands &amp; telemetry…</string>
+    <string name="phantom_restore_btn">Safe Factory Restore</string>
+    <string name="phantom_restore_confirm_msg">This will remove iptables DSCP/TOS mangle rules, reset qdisc to pfifo_fast, restore cubic TCP &amp; default sysctl buffers, reset TX power to Auto, re-enable power_save, restore IRQ affinity, and set MTU to 1500.</string>
+
+    <!-- QUANTUM OVERDRIVE ENGINE (0000ms TITAN VIP) -->
+    <string name="action_quantum_titan">Quantum Titan VIP</string>
+    <string name="titan_title">QUANTUM OVERDRIVE</string>
+    <string name="titan_subtitle">0000ms TITAN VIP · APK Extra</string>
+    <string name="titan_hud_title">LIVE SILICON &amp; NETWORK HUD</string>
+    <string name="titan_ignite_all">IGNITE TITAN OVERDRIVE</string>
+    <string name="titan_proof_title">0000ms TITAN PROOF BENCHMARK</string>
+    <string name="titan_proof_idle">Tap Run Proof to measure DNS, YouTube TLS &amp; Burst MB/s</string>
+    <string name="titan_proof_btn">Run Proof</string>
+    <string name="titan_pillar_1">PILLAR 1 · GLOBAL QUIC, DNS &amp; AC_VO FAST-LANE</string>
+    <string name="titan_dscp_title">Global DSCP EF &amp; TOS 0xb8 Lock (All Apps/QUIC)</string>
+    <string name="titan_dns_nat_title">Kernel DNS Direct-NAT Hijack (→ 1.1.1.1)</string>
+    <string name="titan_pillar_2">PILLAR 2 · 128MB BBR MEGA-STREAM &amp; SMART QUEUE</string>
+    <string name="titan_bbr_title">Extreme 128MB BBR Socket Profile (13 Tweaks)</string>
+    <string name="titan_fqcodel_title">FQ_CODEL Smart Queue Anti-Bufferbloat</string>
+    <string name="titan_pillar_3">PILLAR 3 · RADIO OVERCLOCK &amp; DUAL-NETWORK</string>
+    <string name="titan_radio_oc_title">Power-Save Kill + 40MHz HT40 Overclock</string>
+    <string name="titan_dual_net_title">Dual-Network Instant Failover (Wi-Fi + Cell)</string>
+    <string name="titan_pillar_4">PILLAR 4 · SILICON OVERDRIVE (ROOT VIP)</string>
+    <string name="titan_gov_title">CPU &amp; GPU Performance Governor Lock</string>
+    <string name="titan_ram_io_title">Zero-Swap RAM (0) &amp; 2048KB Read-Ahead</string>
+    <string name="titan_irq_title">Wi-Fi IRQ Prime-Core Pinning (0xF0)</string>
+    <string name="titan_console_idle">Awaiting kernel &amp; silicon telemetry…</string>
+    <string name="titan_restore_btn">Safe Restore System Defaults</string>
+    <string name="titan_restore_confirm_msg">This will revert CPU/GPU governors to schedutil, flush all added iptables mangle &amp; nat rules, reset qdisc to pfifo_fast, restore cubic TCP &amp; default sysctl values, reset TX power to Auto, restore dual-network settings, and revert storage read-ahead &amp; IRQ affinity.</string>
+
+    <!-- NEXUS-ZERO Enterprise Kernel Engine (Google & Meta Edition) -->
+    <string name="action_nexus_zero">NEXUS-ZERO Enterprise</string>
+    <string name="nexus_title">NEXUS-ZERO Kernel</string>
+    <string name="nexus_subtitle">Google &amp; Meta Enterprise Edition</string>
+    <string name="nexus_hero_kicker">GOOGLE • META • QUALCOMM STACK</string>
+    <string name="nexus_hero_desc">Synchronizes BBR + tcp_notsent_lowat, CAKE/fq_codel, Meta 8-core RPS/RFS steering, WMM AC_VO hardware priority, Wi-Fi overclock, and SCHED_FIFO silicon overdrive.</string>
+    <string name="nexus_engage_all">ENGAGE NEXUS-ZERO ENTERPRISE</string>
+    <string name="nexus_radar_title">LIVE SILICON &amp; PACKET RADAR</string>
+    <string name="nexus_proof_title">ENTERPRISE BENCHMARK PROOF</string>
+    <string name="nexus_proof_btn">RUN PROOF</string>
+    <string name="nexus_pillar1_title">PILLAR 1 • GOOGLE CHROME / YOUTUBE STACK</string>
+    <string name="nexus_google_stack_title">BBR + notsent_lowat=16384 + ECN (13 sysctls)</string>
+    <string name="nexus_cake_title">CAKE Smart Queue (auto fq_codel fallback)</string>
+    <string name="nexus_pillar2_title">PILLAR 2 • META MULTI-CORE RPS / RFS</string>
+    <string name="nexus_rps_title">8-Core RPS (0xFF) &amp; RFS (32768 flows)</string>
+    <string name="nexus_irq_title">Wi-Fi IRQ Prime-Core Pinning (0xF0)</string>
+    <string name="nexus_pillar3_title">PILLAR 3 • GLOBAL &amp; QUIC HARDWARE FAST-LANE</string>
+    <string name="nexus_dscp_title">DSCP EF + WMM AC_VO Lock (5 iptables rules)</string>
+    <string name="nexus_dns_title">Direct-DNS NAT → 1.1.1.1:53 (UDP &amp; TCP)</string>
+    <string name="nexus_pillar4_title">PILLAR 4 • RADIO OC &amp; SCHED_FIFO SILICON</string>
+    <string name="nexus_radio_title">Power-Save Kill + HT40 + Dual-Network</string>
+    <string name="nexus_tx_title">TX Power Amplifier (15–30 dBm)</string>
+    <string name="nexus_silicon_title">CPU/GPU Perf + Swappiness=0 + 2MB Read-Ahead</string>
+    <string name="nexus_rt_title">Real-Time Process Priority (SCHED_FIFO 99)</string>
+    <string name="nexus_rt_hint">Auto (top app) or pkg / PID</string>
+    <string name="nexus_console_idle">Awaiting enterprise kernel &amp; hardware telemetry…</string>
+    <string name="nexus_copy_logs_desc">Copy enterprise console logs</string>
+    <string name="nexus_clear_logs_desc">Clear enterprise console logs</string>
+    <string name="nexus_restore_btn">Safe Restore Enterprise Defaults</string>
+    <string name="nexus_restore_confirm_msg">This will revert all added iptables mangle &amp; nat rules, reset Meta RPS/RFS to 0, restore qdisc to pfifo_fast, revert CPU/GPU governors to schedutil, restore cubic TCP &amp; saved sysctls, reset TX power to Auto, restore read-ahead &amp; IRQ affinity, and revert any boosted SCHED_FIFO process priority.</string>
+
+    <!-- OMEGA-SINGULARITY HFT Kernel Engine (Ultimate VIP) -->
+    <string name="action_omega_singularity">OMEGA-SINGULARITY HFT</string>
+    <string name="omega_title">OMEGA-SINGULARITY</string>
+    <string name="omega_subtitle">HFT Kernel Engine • Ultimate VIP</string>
+    <string name="omega_hero_kicker">HFT BUSY_POLL • DUAL-WAN • BBR • SF-0F</string>
+    <string name="omega_hero_desc">Fuses HFT 50µs busy_poll socket polling, Dual-Radio parallel multi-WAN routing, Google BBR + CAKE, Meta 8-core RPS/RFS, WMM AC_VO locking, SCHED_FIFO 99, and SurfaceFlinger zero-frame UI overdrive.</string>
+    <string name="omega_engage_all">ENGAGE OMEGA-SINGULARITY HFT</string>
+    <string name="omega_radar_title">SUB-MS HFT &amp; DUAL-RADIO RADAR</string>
+    <string name="omega_proof_title">SINGULARITY 0000ms VERIFICATION</string>
+    <string name="omega_proof_btn">VERIFY 0000ms</string>
+    <string name="omega_pillar1_title">PILLAR 1 • HFT BUSY_POLL &amp; GOOGLE STACK</string>
+    <string name="omega_busy_poll_title">HFT busy_poll &amp; busy_read (50µs)</string>
+    <string name="omega_google_stack_title">Google BBR + notsent_lowat + MTU + 262k (14 sysctls)</string>
+    <string name="omega_cake_title">CAKE Smart Queue (auto fq_codel fallback)</string>
+    <string name="omega_pillar2_title">PILLAR 2 • DUAL-RADIO WAN &amp; META RPS/RFS</string>
+    <string name="omega_dual_wan_title">Dual-Radio Parallel Multi-WAN (Wi-Fi + Cell)</string>
+    <string name="omega_rps_title">Meta 8-Core RPS (0xFF) &amp; RFS (32768 flows)</string>
+    <string name="omega_irq_title">Wi-Fi IRQ Prime-Core Pinning (0xF0)</string>
+    <string name="omega_pillar3_title">PILLAR 3 • GLOBAL &amp; QUIC HARDWARE FAST-LANE</string>
+    <string name="omega_dscp_title">DSCP EF + WMM AC_VO Lock (5 iptables rules)</string>
+    <string name="omega_dns_title">Zero-Delay DNS NAT → 1.1.1.1:53 (UDP &amp; TCP)</string>
+    <string name="omega_pillar4_title">PILLAR 4 • RADIO OC, SCHED_FIFO &amp; ZERO-UI</string>
+    <string name="omega_radio_title">Power-Save Kill + HT40 Channel Width</string>
+    <string name="omega_tx_title">TX Power Amplifier (15–30 dBm)</string>
+    <string name="omega_silicon_title">CPU/GPU Perf + Swappiness=0 + 2MB Read-Ahead</string>
+    <string name="omega_zero_ui_title">SurfaceFlinger Zero-Frame UI (0.0 + latch_unsignaled)</string>
+    <string name="omega_rt_title">Real-Time Process Priority (SCHED_FIFO 99)</string>
+    <string name="omega_rt_hint">Auto (top app) or pkg / PID</string>
+    <string name="omega_console_idle">Awaiting HFT kernel &amp; dual-radio telemetry…</string>
+    <string name="omega_copy_logs_desc">Copy Singularity console logs</string>
+    <string name="omega_clear_logs_desc">Clear Singularity console logs</string>
+    <string name="omega_restore_btn">Safe Restore Factory Kernel &amp; Radio</string>
+    <string name="omega_restore_confirm_msg">This will revert all added iptables mangle &amp; nat rules, restore single-WAN routing, reset RPS/RFS to 0, reset busy_poll/busy_read to 0, restore qdisc to pfifo_fast, revert CPU/GPU governors to schedutil, restore 1.0 animation scales and SurfaceFlinger prop, reset TX power to Auto, and revert any boosted SCHED_FIFO process priority.</string>
+
+    <!-- APEX-GODMODE: Silicon & Edge Relay Engine -->
+    <string name="action_apex_godmode">APEX-GODMODE Engine</string>
+    <string name="apex_title">APEX-GODMODE</string>
+    <string name="apex_subtitle">Silicon &amp; Edge Relay Engine</string>
+    <string name="apex_hero_kicker">INITCWND 32 • DUAL-WAN • ISOLATION • EDGE</string>
+    <string name="apex_hero_desc">Fuses Google initcwnd 32 instant-burst routing, HFT busy_poll + BBR + CAKE, Dual-Radio bonding, background app isolation, DSCP EF/AC_VO, and a Non-Root Cloudflare 1.1.1.1 Edge DNS Relay.</string>
+    <string name="apex_engage_all">ENGAGE APEX-GODMODE</string>
+    <string name="apex_radar_title">LIVE SILICON, LOSS &amp; DUAL-RADIO RADAR</string>
+    <string name="apex_proof_title">APEX GODMODE PROOF</string>
+    <string name="apex_proof_btn">APEX PROOF</string>
+    <string name="apex_pillar1_title">PILLAR 1 • INITCWND 32 &amp; HFT KERNEL STACK</string>
+    <string name="apex_initcwnd_title">Google initcwnd 32 / initrwnd 32 Burst Route</string>
+    <string name="apex_hft_google_title">HFT busy_poll=50 + BBR + notsent_lowat (13 sysctls)</string>
+    <string name="apex_cake_title">CAKE Smart Queue (auto fq_codel fallback)</string>
+    <string name="apex_pillar2_title">PILLAR 2 • DUAL-RADIO BONDING &amp; META RPS/RFS</string>
+    <string name="apex_dual_wan_title">Dual-Radio Parallel Multi-WAN (Wi-Fi + Cell)</string>
+    <string name="apex_rps_title">Meta 8-Core RPS (0xFF) &amp; RFS (32768 flows)</string>
+    <string name="apex_irq_title">Wi-Fi IRQ Prime-Core Pinning (0xF0)</string>
+    <string name="apex_pillar3_title">PILLAR 3 • APP ISOLATION &amp; DSCP EF FAST-LANE</string>
+    <string name="apex_isolate_title">Active-App Isolation &amp; Foreground RT 99 Lock</string>
+    <string name="apex_dscp_title">DSCP EF + WMM AC_VO Lock (5 iptables rules)</string>
+    <string name="apex_dns_title">Direct-DNS NAT → 1.1.1.1:53 (UDP &amp; TCP)</string>
+    <string name="apex_pillar4_title">PILLAR 4 • RADIO OC, SILICON &amp; EDGE RELAY</string>
+    <string name="apex_edge_vpn_title">Cloudflare 1.1.1.1 Edge DNS Relay (Non-Root)</string>
+    <string name="apex_radio_title">Power-Save Kill + HT40 Channel Width</string>
+    <string name="apex_tx_title">TX Power Amplifier (15–30 dBm)</string>
+    <string name="apex_silicon_ui_title">CPU/GPU Perf + Swappiness=0 + 2MB I/O + 0.0x UI</string>
+    <string name="apex_console_idle">Awaiting Apex kernel &amp; edge telemetry…</string>
+    <string name="apex_copy_logs_desc">Copy Apex console logs</string>
+    <string name="apex_clear_logs_desc">Clear Apex console logs</string>
+    <string name="apex_restore_btn">Safe Restore Factory Defaults</string>
+    <string name="apex_restore_confirm_msg">This will stop the Edge Relay VPN if running, revert all added iptables rules, restore standard routing &amp; initcwnd 10, unfreeze background apps, reset RPS/RFS and busy_poll=0, restore qdisc to pfifo_fast, revert CPU/GPU governors to schedutil, restore 1.0 animations, and set TX power to Auto.</string>
+
+    <!-- Virtual Wired-NIC Plugin (Cable-Free 0000ms Engine) -->
+    <string name="action_virtual_nic">Virtual Wired-NIC Plugin</string>
+    <string name="vnic_title">Virtual Wired-NIC</string>
+    <string name="vnic_subtitle">Cable-Free 0000ms Plugin Engine</string>
+    <string name="vnic_status_active">● VIRTUAL WIRED-NIC: ACTIVE (CABLE-FREE)</string>
+    <string name="vnic_status_standby">○ VIRTUAL WIRED-NIC: STANDBY</string>
+    <string name="vnic_hero_desc">Creates a software-defined virtual interface (vnic0 via Root/Shizuku or tun0 VPN for Non-Root) with wired-grade fq pacing, BBR + busy_poll, DSCP EF/AC_VO, and Meta RPS—zero USB cables or PC needed.</string>
+    <string name="vnic_activate_btn">Install / Activate Virtual Wired-NIC Plugin</string>
+    <string name="vnic_deactivate_btn">Deactivate &amp; Clean Plugin</string>
+    <string name="vnic_deactivate_confirm_msg">This will remove vnic0, stop tun0 VPN if active, flush added iptables rules, restore pfifo_fast qdisc and cubic TCP, reset RPS to 0, and re-enable Wi-Fi power_save.</string>
+    <string name="vnic_telemetry_title">LIVE PLUGIN TELEMETRY</string>
+    <string name="vnic_matrix_title">PLUGIN MODULE STATUS</string>
+    <string name="vnic_console_idle">Awaiting plugin activation &amp; telemetry…</string>
+    <string name="vnic_copy_logs_desc">Copy plugin console logs</string>
+    <string name="vnic_clear_logs_desc">Clear plugin console logs</string>
+
+    <!-- GPN-ZERO: True Ping Reducer & Edge Relay Engine -->
+    <string name="action_gpn_zero">GPN-ZERO Ping Reducer</string>
+    <string name="gpn_title">GPN-ZERO Edge Relay</string>
+    <string name="gpn_subtitle">True Ping Reducer &amp; Route Optimizer</string>
+    <string name="gpn_hero_kicker">ANYCAST PING RACE • IPTOS_LOWDELAY</string>
+    <string name="gpn_hero_desc">Races global Anycast Edge relays &amp; your private VPS nodes in parallel, locks onto the fastest peering route over tun0, and runs HFT kernel overdrive underneath.</string>
+    <string name="gpn_race_connect_btn">RACE &amp; CONNECT</string>
+    <string name="gpn_disconnect_btn">STOP</string>
+    <string name="gpn_comparison_title">DIRECT ISP PATH VS. GPN FAST-ROUTE</string>
+    <string name="gpn_nodes_title">ANYCAST &amp; PRIVATE RELAY NODES</string>
+    <string name="gpn_add_relay_btn">+ Private VPS</string>
+    <string name="gpn_add_relay_dialog_title">Add Private Relay Server</string>
+    <string name="gpn_add_relay_dialog_msg">Enter your custom VPS or WireGuard/UDP edge endpoint (host:port). Long-press a private node in the list to remove it.</string>
+    <string name="gpn_kernel_title">HFT Kernel &amp; Wi-Fi Overdrive (Root / Shizuku)</string>
+    <string name="gpn_console_title">GPN-ZERO LIVE CONSOLE</string>
+    <string name="gpn_console_idle">Ready to race Anycast Edge nodes…</string>
 </resources>

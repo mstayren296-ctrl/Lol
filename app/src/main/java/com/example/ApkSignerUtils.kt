@@ -68,103 +68,82 @@ object ApkSignerUtils {
         outUnsignedApk = outUnsignedApk
     )
 
+    private class CountingOutputStream(private val delegate: java.io.OutputStream) : java.io.OutputStream() {
+        var bytesWritten: Long = 0L
+            private set
+
+        override fun write(b: Int) {
+            delegate.write(b)
+            bytesWritten += 1L
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            delegate.write(b, off, len)
+            bytesWritten += len.toLong()
+        }
+
+        override fun flush() {
+            delegate.flush()
+        }
+
+        override fun close() {
+            delegate.close()
+        }
+    }
+
+    private fun mustBeStored(entryName: String, originalMethod: Int): Boolean {
+        val lower = entryName.lowercase(Locale.ROOT)
+        return originalMethod == ZipEntry.STORED ||
+            lower == "resources.arsc" ||
+            lower.endsWith(".so")
+    }
+
+    private fun alignmentForEntry(entryName: String): Int {
+        // 16384-byte alignment for .so satisfies both legacy 4KB and Android 15+ 16KB page-size devices.
+        return if (entryName.lowercase(Locale.ROOT).endsWith(".so")) 16384 else 4
+    }
+
+    private fun applyStoredAlignment(
+        zos: ZipOutputStream,
+        countingOut: CountingOutputStream,
+        newEntry: ZipEntry,
+        entryName: String
+    ) {
+        zos.flush()
+        val alignment = alignmentForEntry(entryName)
+        val nameBytesLen = entryName.toByteArray(Charsets.UTF_8).size
+        val headerWithoutExtra = 30L + nameBytesLen
+        val remainder = ((countingOut.bytesWritten + headerWithoutExtra) % alignment).toInt()
+        val padBytes = if (remainder == 0) 0 else (alignment - remainder)
+        if (padBytes > 0) {
+            newEntry.extra = ByteArray(padBytes)
+        }
+    }
+
+    private fun computeFileCrcAndSize(zip: ZipFile, entry: ZipEntry): Pair<Long, Long> {
+        val crc = CRC32()
+        var total = 0L
+        val buffer = ByteArray(IO_BUFFER_SIZE)
+        zip.getInputStream(entry).use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                crc.update(buffer, 0, read)
+                total += read.toLong()
+            }
+        }
+        return crc.value to total
+    }
+
     suspend fun replaceMultipleEntriesInApk(
         sourceApk: File,
         replacements: Map<String, ByteArray>,
         outUnsignedApk: File
-    ): Result<File> = withContext(Dispatchers.IO) {
-        runCatching {
-            val normalizedReplacements = replacements.mapKeys {
-                it.key.replace('\\', '/').trimStart('/')
-            }
-            val replacedKeys = mutableSetOf<String>()
-            val tempOut = File(outUnsignedApk.parentFile, ".unsigned_${System.nanoTime()}.apk")
-
-            try {
-                ZipFile(sourceApk).use { zip ->
-                    ZipOutputStream(BufferedOutputStream(FileOutputStream(tempOut), IO_BUFFER_SIZE)).use { zos ->
-                        var currentOffset = 0L
-                        val entries = zip.entries()
-                        while (entries.hasMoreElements()) {
-                            val srcEntry = entries.nextElement()
-                            val normName = srcEntry.name.replace('\\', '/').trimStart('/')
-
-                            // Skip old APK v1 signatures
-                            if (isOldSignatureEntry(normName)) continue
-
-                            val dataBytes: ByteArray
-                            val useStored: Boolean
-                            if (normName in normalizedReplacements) {
-                                dataBytes = normalizedReplacements.getValue(normName)
-                                useStored = srcEntry.method == ZipEntry.STORED
-                                replacedKeys.add(normName)
-                            } else if (srcEntry.isDirectory || normName.endsWith("/")) {
-                                val dirEntry = ZipEntry(srcEntry.name)
-                                zos.putNextEntry(dirEntry)
-                                zos.closeEntry()
-                                currentOffset += 30L + srcEntry.name.toByteArray(Charsets.UTF_8).size
-                                continue
-                            } else {
-                                zip.getInputStream(srcEntry).use { input ->
-                                    dataBytes = input.readBytes()
-                                }
-                                useStored = srcEntry.method == ZipEntry.STORED
-                            }
-
-                            val newEntry = ZipEntry(normName)
-                            val nameBytesLen = normName.toByteArray(Charsets.UTF_8).size
-                            if (useStored) {
-                                newEntry.method = ZipEntry.STORED
-                                newEntry.size = dataBytes.size.toLong()
-                                newEntry.compressedSize = dataBytes.size.toLong()
-                                val crc = CRC32().apply { update(dataBytes) }.value
-                                newEntry.crc = crc
-
-                                // Calculate alignment: 4096 for native .so libs, 4 for resources.arsc and other STORED files
-                                val alignment = if (normName.endsWith(".so")) 4096 else 4
-                                val headerWithoutExtra = 30L + nameBytesLen
-                                val remainder = ((currentOffset + headerWithoutExtra) % alignment).toInt()
-                                val padBytes = if (remainder == 0) 0 else (alignment - remainder)
-                                if (padBytes > 0) {
-                                    newEntry.extra = ByteArray(padBytes)
-                                }
-                                zos.putNextEntry(newEntry)
-                                zos.write(dataBytes)
-                                zos.closeEntry()
-                                currentOffset += headerWithoutExtra + padBytes + dataBytes.size
-                            } else {
-                                newEntry.method = ZipEntry.DEFLATED
-                                zos.putNextEntry(newEntry)
-                                zos.write(dataBytes)
-                                zos.closeEntry()
-                                currentOffset += 30L + nameBytesLen + newEntry.compressedSize.coerceAtLeast(0L) + 16L
-                            }
-                        }
-
-                        for ((missingKey, missingBytes) in normalizedReplacements) {
-                            if (missingKey !in replacedKeys) {
-                                val newEntry = ZipEntry(missingKey).apply {
-                                    method = ZipEntry.DEFLATED
-                                }
-                                zos.putNextEntry(newEntry)
-                                zos.write(missingBytes)
-                                zos.closeEntry()
-                            }
-                        }
-                    }
-                }
-                if (outUnsignedApk.exists()) outUnsignedApk.delete()
-                if (!tempOut.renameTo(outUnsignedApk)) {
-                    tempOut.copyTo(outUnsignedApk, overwrite = true)
-                    tempOut.delete()
-                }
-                outUnsignedApk
-            } catch (e: Exception) {
-                tempOut.delete()
-                throw e
-            }
-        }
-    }
+    ): Result<File> = repackApkAdvanced(
+        sourceApk = sourceApk,
+        replacements = replacements,
+        outUnsignedApk = outUnsignedApk
+    )
 
     /**
      * Builds the modified APK, signs it with V1 + V2 + V3 via Google apksig, and saves
@@ -271,65 +250,100 @@ object ApkSignerUtils {
 
             try {
                 ZipFile(sourceApk).use { zip ->
-                    ZipOutputStream(BufferedOutputStream(FileOutputStream(tempOut), IO_BUFFER_SIZE)).use { zos ->
-                        zos.setLevel(compressionLevel)
-                        var currentOffset = 0L
-                        val entries = zip.entries()
-                        while (entries.hasMoreElements()) {
-                            val srcEntry = entries.nextElement()
-                            val normName = srcEntry.name.replace('\\', '/').trimStart('/')
+                    BufferedOutputStream(FileOutputStream(tempOut), IO_BUFFER_SIZE).use { bos ->
+                        val countingOut = CountingOutputStream(bos)
+                        ZipOutputStream(countingOut).use { zos ->
+                            zos.setLevel(compressionLevel)
+                            val buffer = ByteArray(IO_BUFFER_SIZE)
+                            val entries = zip.entries()
+                            while (entries.hasMoreElements()) {
+                                val srcEntry = entries.nextElement()
+                                val normName = srcEntry.name.replace('\\', '/').trimStart('/')
 
-                            if (isOldSignatureEntry(normName)) continue
-                            if (normName in normRemovals) continue
-                            if (srcEntry.isDirectory || normName.endsWith("/")) continue
+                                if (isOldSignatureEntry(normName)) continue
+                                if (normName in normRemovals) continue
+                                if (srcEntry.isDirectory || normName.endsWith("/")) continue
 
-                            val targetName = normRenames[normName] ?: normName
-                            if (!writtenNames.add(targetName)) continue
+                                val targetName = normRenames[normName] ?: normName
+                                if (!writtenNames.add(targetName)) continue
 
-                            val dataBytes: ByteArray = if (normName in normReplacements) {
-                                normReplacements.getValue(normName)
-                            } else if (targetName in normReplacements) {
-                                normReplacements.getValue(targetName)
-                            } else {
-                                zip.getInputStream(srcEntry).use { it.readBytes() }
+                                val replacementBytes: ByteArray? = when {
+                                    normName in normReplacements -> normReplacements.getValue(normName)
+                                    targetName in normReplacements -> normReplacements.getValue(targetName)
+                                    else -> null
+                                }
+
+                                val useStored = mustBeStored(targetName, srcEntry.method)
+                                val newEntry = ZipEntry(targetName)
+
+                                if (useStored) {
+                                    newEntry.method = ZipEntry.STORED
+                                    if (replacementBytes != null) {
+                                        newEntry.size = replacementBytes.size.toLong()
+                                        newEntry.compressedSize = replacementBytes.size.toLong()
+                                        newEntry.crc = CRC32().apply { update(replacementBytes) }.value
+                                        applyStoredAlignment(zos, countingOut, newEntry, targetName)
+                                        zos.putNextEntry(newEntry)
+                                        zos.write(replacementBytes)
+                                        zos.closeEntry()
+                                    } else {
+                                        val crcAndSize = if (srcEntry.method == ZipEntry.STORED &&
+                                            srcEntry.crc >= 0L &&
+                                            srcEntry.size >= 0L
+                                        ) {
+                                            srcEntry.crc to srcEntry.size
+                                        } else {
+                                            computeFileCrcAndSize(zip, srcEntry)
+                                        }
+                                        newEntry.crc = crcAndSize.first
+                                        newEntry.size = crcAndSize.second
+                                        newEntry.compressedSize = crcAndSize.second
+                                        applyStoredAlignment(zos, countingOut, newEntry, targetName)
+                                        zos.putNextEntry(newEntry)
+                                        zip.getInputStream(srcEntry).use { input ->
+                                            while (true) {
+                                                val read = input.read(buffer)
+                                                if (read <= 0) break
+                                                zos.write(buffer, 0, read)
+                                            }
+                                        }
+                                        zos.closeEntry()
+                                    }
+                                } else {
+                                    newEntry.method = ZipEntry.DEFLATED
+                                    zos.putNextEntry(newEntry)
+                                    if (replacementBytes != null) {
+                                        zos.write(replacementBytes)
+                                    } else {
+                                        zip.getInputStream(srcEntry).use { input ->
+                                            while (true) {
+                                                val read = input.read(buffer)
+                                                if (read <= 0) break
+                                                zos.write(buffer, 0, read)
+                                            }
+                                        }
+                                    }
+                                    zos.closeEntry()
+                                }
                             }
 
-                            val useStored = srcEntry.method == ZipEntry.STORED ||
-                                targetName == "resources.arsc" ||
-                                targetName.endsWith(".so")
-                            val newEntry = ZipEntry(targetName)
-                            val nameBytesLen = targetName.toByteArray(Charsets.UTF_8).size
-
-                            if (useStored) {
-                                newEntry.method = ZipEntry.STORED
-                                newEntry.size = dataBytes.size.toLong()
-                                newEntry.compressedSize = dataBytes.size.toLong()
-                                newEntry.crc = CRC32().apply { update(dataBytes) }.value
-
-                                val alignment = if (targetName.endsWith(".so")) 4096 else 4
-                                val headerWithoutExtra = 30L + nameBytesLen
-                                val remainder = ((currentOffset + headerWithoutExtra) % alignment).toInt()
-                                val padBytes = if (remainder == 0) 0 else (alignment - remainder)
-                                if (padBytes > 0) newEntry.extra = ByteArray(padBytes)
-                                zos.putNextEntry(newEntry)
-                                zos.write(dataBytes)
-                                zos.closeEntry()
-                                currentOffset += headerWithoutExtra + padBytes + dataBytes.size
-                            } else {
-                                newEntry.method = ZipEntry.DEFLATED
-                                zos.putNextEntry(newEntry)
-                                zos.write(dataBytes)
-                                zos.closeEntry()
-                                currentOffset += 30L + nameBytesLen + newEntry.compressedSize.coerceAtLeast(0L) + 16L
-                            }
-                        }
-
-                        for ((missingKey, missingBytes) in normReplacements) {
-                            if (writtenNames.add(missingKey)) {
-                                val newEntry = ZipEntry(missingKey).apply { method = ZipEntry.DEFLATED }
-                                zos.putNextEntry(newEntry)
-                                zos.write(missingBytes)
-                                zos.closeEntry()
+                            for ((missingKey, missingBytes) in normReplacements) {
+                                if (writtenNames.add(missingKey)) {
+                                    val useStored = mustBeStored(missingKey, ZipEntry.DEFLATED)
+                                    val newEntry = ZipEntry(missingKey)
+                                    if (useStored) {
+                                        newEntry.method = ZipEntry.STORED
+                                        newEntry.size = missingBytes.size.toLong()
+                                        newEntry.compressedSize = missingBytes.size.toLong()
+                                        newEntry.crc = CRC32().apply { update(missingBytes) }.value
+                                        applyStoredAlignment(zos, countingOut, newEntry, missingKey)
+                                    } else {
+                                        newEntry.method = ZipEntry.DEFLATED
+                                    }
+                                    zos.putNextEntry(newEntry)
+                                    zos.write(missingBytes)
+                                    zos.closeEntry()
+                                }
                             }
                         }
                     }
@@ -439,7 +453,7 @@ object ApkSignerUtils {
             .setV1SigningEnabled(true)
             .setV2SigningEnabled(true)
             .setV3SigningEnabled(true)
-            .setMinSdkVersion(24)
+            .setMinSdkVersion(21)
             .setCreatedBy("APK Extractor")
             .build()
 
@@ -515,8 +529,9 @@ object ApkSignerUtils {
         return keyPair.private to certificate
     }
 
-    private fun isOldSignatureEntry(normalizedPath: String): Boolean {
+    internal fun isOldSignatureEntry(normalizedPath: String): Boolean {
         val upper = normalizedPath.uppercase(Locale.ROOT)
+        if (upper == "STAMP-CERT-SHA256") return true
         if (!upper.startsWith("META-INF/")) return false
         val fileName = upper.substringAfter("META-INF/")
         if (fileName.contains('/')) return false

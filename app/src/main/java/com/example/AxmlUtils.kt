@@ -442,120 +442,273 @@ object AxmlUtils {
             .replace("\"", "&quot;")
     }
 
+    private const val ATTR_ID_EXTRACT_NATIVE_LIBS = 0x010104ea
+
+    private val SPLIT_MANIFEST_ATTRS = setOf(
+        "isSplitRequired",
+        "requiredSplitTypes",
+        "splitTypes",
+        "sharedUserId",
+        "sharedUserLabel"
+    )
+
+    private val SPLIT_META_DATA_NAMES = setOf(
+        "com.android.vending.splits.required",
+        "com.android.vending.splits",
+        "com.android.vending.derived.apk.id",
+        "com.android.stamp.type",
+        "com.android.stamp.source",
+        "com.android.dynamic.apk.fused.modules"
+    )
+
     /**
      * Safely patches binary AndroidManifest.xml for App Cloning:
      * - Updates manifest @package
+     * - Strips split-only attributes, <uses-split>, Play Store split meta-data, and sharedUserId
+     * - Enables android:extractNativeLibs="true" for broad Android 12-16 / 16KB page-size compatibility
      * - Updates application @android:label directly to [newAppName]
-     * - Rewrites provider @android:authorities prefixed with [oldPackageName] to avoid
-     *   INSTALL_FAILED_CONFLICTING_PROVIDER when installed alongside the original app.
+     * - Expands shorthand component class names (.MainActivity / MainActivity)
+     * - Rewrites provider @android:authorities (including @string references when [arscBytes] is provided)
+     * - Renames custom <permission>, <permission-group>, <permission-tree>, <uses-permission>, and component permission refs
      */
     fun patchManifestForClone(
         binaryManifestBytes: ByteArray,
         oldPackageName: String,
         newPackageName: String,
-        newAppName: String
+        newAppName: String,
+        arscBytes: ByteArray? = null
     ): Result<ByteArray> = runCatching {
         val manifest = AndroidManifestBlock()
         manifest.readBytes(ByteArrayInputStream(binaryManifestBytes))
 
-        val oldPkg = oldPackageName.ifBlank { manifest.packageName.orEmpty() }
-        if (newPackageName.isNotBlank()) {
-            manifest.packageName = newPackageName.trim()
+        val oldPkg = oldPackageName.ifBlank { manifest.packageName.orEmpty() }.trim()
+        val newPkg = newPackageName.trim()
+        if (newPkg.isNotBlank()) {
+            manifest.packageName = newPkg
+        }
+
+        // Load resources.arsc string resolver (best-effort) so @string provider authorities can be rewritten
+        val stringTable = arscBytes?.let { bytes ->
+            runCatching {
+                com.reandroid.arsc.chunk.TableBlock.load(ByteArrayInputStream(bytes))
+            }.getOrNull()
+        }
+
+        val manifestEl = manifest.manifestElement
+        if (manifestEl != null) {
+            // Strip split-requirement and sharedUserId attributes from <manifest>
+            manifestEl.removeAttributeIf { attr ->
+                attr.name.orEmpty() in SPLIT_MANIFEST_ATTRS
+            }
+
+            // Remove <uses-split> child elements
+            val usesSplitToRemove = mutableListOf<ResXmlElement>()
+            val topIt = manifestEl.getElements()
+            while (topIt.hasNext()) {
+                val el = topIt.next()
+                if (el.name == "uses-split") {
+                    usesSplitToRemove.add(el)
+                }
+            }
+            usesSplitToRemove.forEach { manifestEl.remove(it) }
+        }
+
+        // Rename custom <permission>, <permission-group>, <permission-tree> prefixed with oldPackageName
+        val renamedPermissions = mutableSetOf<String>()
+        if (manifestEl != null && oldPkg.isNotBlank() && newPkg.isNotBlank()) {
+            val permPassIt = manifestEl.getElements()
+            while (permPassIt.hasNext()) {
+                val el = permPassIt.next()
+                val tag = el.name.orEmpty()
+                if (tag == "permission" || tag == "permission-group" || tag == "permission-tree") {
+                    val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                    if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
+                        val rawPerm = nameAttr.valueAsString.orEmpty()
+                        if (rawPerm.startsWith("$oldPkg.")) {
+                            renamedPermissions.add(rawPerm)
+                            nameAttr.valueAsString = newPkg + rawPerm.removePrefix(oldPkg)
+                        }
+                    }
+                } else if (tag == "instrumentation") {
+                    expandClassNameAttr(el, "name", AndroidManifestBlock.ID_name, oldPkg)
+                }
+            }
+
+            if (renamedPermissions.isNotEmpty()) {
+                val usesPassIt = manifestEl.getElements()
+                while (usesPassIt.hasNext()) {
+                    val el = usesPassIt.next()
+                    val tag = el.name.orEmpty()
+                    if (tag == "uses-permission" || tag == "uses-permission-sdk-23") {
+                        val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
+                        if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
+                            val rawPerm = nameAttr.valueAsString.orEmpty()
+                            if (rawPerm in renamedPermissions) {
+                                nameAttr.valueAsString = newPkg + rawPerm.removePrefix(oldPkg)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         val appElement = manifest.applicationElement
         if (appElement != null) {
+            // Strip split-only attributes from <application>
+            appElement.removeAttributeIf { attr ->
+                val n = attr.name.orEmpty()
+                n == "isSplitRequired" || n == "requiredSplitTypes" || n == "splitTypes"
+            }
+
+            // Update app display label
             if (newAppName.isNotBlank()) {
                 val labelAttr = appElement.getOrCreateAndroidAttribute("label", AndroidManifestBlock.ID_label)
                 labelAttr.valueAsString = newAppName.trim()
             }
 
-            // Rewrite conflicting ContentProvider authorities + relative class names
+            // Ensure extractNativeLibs="true" so clones install cleanly on 4KB & 16KB page-size devices
+            val extractAttr = appElement.searchAttributeByName("extractNativeLibs")
+                ?: appElement.getOrCreateAndroidAttribute("extractNativeLibs", ATTR_ID_EXTRACT_NATIVE_LIBS)
+            extractAttr.valueAsBoolean = true
+
+            // Expand shorthand class references on <application>
+            if (oldPkg.isNotBlank()) {
+                expandClassNameAttr(appElement, "name", AndroidManifestBlock.ID_name, oldPkg)
+                expandClassNameAttr(appElement, "backupAgent", null, oldPkg)
+                expandClassNameAttr(appElement, "manageSpaceActivity", null, oldPkg)
+                expandClassNameAttr(appElement, "appComponentFactory", null, oldPkg)
+            }
+
+            // Update application-level permission attribute if renamed
+            if (renamedPermissions.isNotEmpty()) {
+                rewritePermissionAttrIfRenamed(appElement, "permission", oldPkg, newPkg, renamedPermissions)
+            }
+
+            // Rewrite conflicting ContentProvider authorities, shorthand names, and strip Play split meta-data
+            val metaToRemove = mutableListOf<ResXmlElement>()
             val childIt = appElement.getElements()
             while (childIt.hasNext()) {
                 val child = childIt.next()
                 val tag = child.name.orEmpty()
 
-                // Expand shorthand component names (e.g. ".MainActivity" -> "old.pkg.MainActivity")
-                if (oldPkg.isNotBlank()) {
-                    val nameAttr = child.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
-                    if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
-                        val raw = nameAttr.valueAsString.orEmpty()
-                        if (raw.startsWith(".")) {
-                            nameAttr.valueAsString = oldPkg + raw
-                        }
+                if (tag == "meta-data") {
+                    val metaName = child.searchAttributeByResourceId(AndroidManifestBlock.ID_name)?.valueAsString
+                        ?: child.searchAttributeByName("name")?.valueAsString
+                        ?: ""
+                    if (metaName in SPLIT_META_DATA_NAMES) {
+                        metaToRemove.add(child)
+                        continue
                     }
+                }
+
+                // Expand shorthand component names (e.g. ".MainActivity" or "MainActivity" -> "old.pkg.MainActivity")
+                if (oldPkg.isNotBlank() && tag in setOf("activity", "activity-alias", "service", "receiver", "provider")) {
+                    expandClassNameAttr(child, "name", AndroidManifestBlock.ID_name, oldPkg)
+                    if (tag == "activity-alias") {
+                        expandClassNameAttr(child, "targetActivity", null, oldPkg)
+                    }
+                }
+
+                // Update component permission references if renamed
+                if (renamedPermissions.isNotEmpty() && tag in setOf("activity", "activity-alias", "service", "receiver", "provider")) {
+                    rewritePermissionAttrIfRenamed(child, "permission", oldPkg, newPkg, renamedPermissions)
+                    rewritePermissionAttrIfRenamed(child, "readPermission", oldPkg, newPkg, renamedPermissions)
+                    rewritePermissionAttrIfRenamed(child, "writePermission", oldPkg, newPkg, renamedPermissions)
                 }
 
                 // Rewrite provider authorities to prevent INSTALL_FAILED_CONFLICTING_PROVIDER
-                if (tag == "provider" && oldPkg.isNotBlank() && newPackageName.isNotBlank()) {
+                if (tag == "provider" && oldPkg.isNotBlank() && newPkg.isNotBlank()) {
                     val authAttr = child.searchAttributeByResourceId(AndroidManifestBlock.ID_authorities)
-                    if (authAttr != null && authAttr.valueType == ValueType.STRING) {
-                        val rawAuth = authAttr.valueAsString.orEmpty()
-                        val updatedAuth = rawAuth.split(";").joinToString(";") { part ->
-                            val trimmed = part.trim()
-                            when {
-                                trimmed == oldPkg -> newPackageName
-                                trimmed.startsWith("$oldPkg.") -> newPackageName + trimmed.removePrefix(oldPkg)
-                                else -> "$newPackageName.$trimmed"
-                            }
+                        ?: child.searchAttributeByName("authorities")
+                    if (authAttr != null) {
+                        val rawAuth: String? = when (authAttr.valueType) {
+                            ValueType.STRING -> authAttr.valueAsString
+                            ValueType.REFERENCE -> resolveStringReference(stringTable, authAttr.data)
+                            else -> null
                         }
-                        authAttr.valueAsString = updatedAuth
-                    }
-                }
-            }
-
-            // Also expand application android:name if shorthand (e.g. ".MyApp")
-            if (oldPkg.isNotBlank()) {
-                val appNameAttr = appElement.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
-                if (appNameAttr != null && appNameAttr.valueType == ValueType.STRING) {
-                    val raw = appNameAttr.valueAsString.orEmpty()
-                    if (raw.startsWith(".")) {
-                        appNameAttr.valueAsString = oldPkg + raw
-                    }
-                }
-            }
-        }
-
-        // Rewrite custom <permission> and matching <uses-permission> names prefixed with oldPackageName
-        // to avoid INSTALL_FAILED_DUPLICATE_PERMISSION / conflict errors when installed alongside the original.
-        if (oldPkg.isNotBlank() && newPackageName.isNotBlank()) {
-            val manifestEl = manifest.manifestElement
-            if (manifestEl != null) {
-                val renamedPermissions = mutableSetOf<String>()
-                val permPassIt = manifestEl.getElements()
-                while (permPassIt.hasNext()) {
-                    val el = permPassIt.next()
-                    if (el.name == "permission") {
-                        val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
-                        if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
-                            val rawPerm = nameAttr.valueAsString.orEmpty()
-                            if (rawPerm.startsWith("$oldPkg.")) {
-                                renamedPermissions.add(rawPerm)
-                                nameAttr.valueAsString = newPackageName + rawPerm.removePrefix(oldPkg)
-                            }
-                        }
-                    }
-                }
-                if (renamedPermissions.isNotEmpty()) {
-                    val usesPassIt = manifestEl.getElements()
-                    while (usesPassIt.hasNext()) {
-                        val el = usesPassIt.next()
-                        if (el.name == "uses-permission" || el.name == "uses-permission-sdk-23") {
-                            val nameAttr = el.searchAttributeByResourceId(AndroidManifestBlock.ID_name)
-                            if (nameAttr != null && nameAttr.valueType == ValueType.STRING) {
-                                val rawPerm = nameAttr.valueAsString.orEmpty()
-                                if (rawPerm in renamedPermissions) {
-                                    nameAttr.valueAsString = newPackageName + rawPerm.removePrefix(oldPkg)
+                        if (!rawAuth.isNullOrBlank()) {
+                            val updatedAuth = rawAuth.split(";")
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .joinToString(";") { trimmed ->
+                                    when {
+                                        trimmed == oldPkg -> newPkg
+                                        trimmed.startsWith("$oldPkg.") -> newPkg + trimmed.removePrefix(oldPkg)
+                                        trimmed.startsWith(newPkg) -> trimmed
+                                        else -> "$newPkg.$trimmed"
+                                    }
                                 }
+                            if (updatedAuth.isNotEmpty()) {
+                                authAttr.valueAsString = updatedAuth
                             }
                         }
                     }
                 }
             }
+            metaToRemove.forEach { appElement.remove(it) }
         }
 
         manifest.refresh()
         manifest.bytes
+    }
+
+    private fun expandClassNameAttr(
+        element: ResXmlElement,
+        attrName: String,
+        resId: Int?,
+        oldPkg: String
+    ) {
+        val attr = (if (resId != null) element.searchAttributeByResourceId(resId) else null)
+            ?: element.searchAttributeByName(attrName)
+            ?: return
+        if (attr.valueType != ValueType.STRING) return
+        val raw = attr.valueAsString.orEmpty().trim()
+        if (raw.isEmpty()) return
+        when {
+            raw.startsWith(".") -> attr.valueAsString = oldPkg + raw
+            !raw.contains(".") -> attr.valueAsString = "$oldPkg.$raw"
+        }
+    }
+
+    private fun rewritePermissionAttrIfRenamed(
+        element: ResXmlElement,
+        attrName: String,
+        oldPkg: String,
+        newPkg: String,
+        renamedPermissions: Set<String>
+    ) {
+        val attr = element.searchAttributeByName(attrName) ?: return
+        if (attr.valueType != ValueType.STRING) return
+        val raw = attr.valueAsString.orEmpty()
+        if (raw in renamedPermissions) {
+            attr.valueAsString = newPkg + raw.removePrefix(oldPkg)
+        }
+    }
+
+    private fun resolveStringReference(
+        table: com.reandroid.arsc.chunk.TableBlock?,
+        resId: Int
+    ): String? {
+        if (table == null || resId == 0) return null
+        return runCatching {
+            val pkgIt = table.packages
+            while (pkgIt.hasNext()) {
+                val pkg = pkgIt.next()
+                val resIt = pkg.resources
+                while (resIt.hasNext()) {
+                    val res = resIt.next()
+                    if (res.resourceId == resId) {
+                        for (entry in res) {
+                            if (entry.valueType == ValueType.STRING) {
+                                val value = entry.valueAsString
+                                if (!value.isNullOrBlank()) return@runCatching value
+                            }
+                        }
+                        return@runCatching null
+                    }
+                }
+            }
+            null
+        }.getOrNull()
     }
 }

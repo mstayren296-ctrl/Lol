@@ -157,84 +157,123 @@ class AppClonerActivity : AppCompatActivity() {
             return
         }
 
+        if (originalPackageName.isNotBlank() && newPkg == originalPackageName) {
+            binding.tilNewPackage.error = getString(R.string.cloner_same_package_error)
+            return
+        }
+
         val srcFile = File(apkPath)
         if (!srcFile.exists()) {
             Toast.makeText(this, getString(R.string.toast_extract_failed, "Source APK missing"), Toast.LENGTH_LONG).show()
             return
         }
 
-        showProgressDialog(getString(R.string.cloner_title), getString(R.string.cloner_building))
+        showProgressDialog(
+            getString(R.string.cloner_title),
+            if (isSplitBundle) getString(R.string.cloner_merging_splits) else getString(R.string.cloner_building)
+        )
 
         lifecycleScope.launch {
+            val workDir = File(cacheDir, "clone_work_${System.nanoTime()}").apply { mkdirs() }
+            var mergedPartCount = 1
+            var usedFallback = false
+
             val result = runCatching {
-                val targetApk = withContext(Dispatchers.IO) {
-                    if (isSplitBundle) {
-                        extractBaseApk(srcFile) ?: error("Could not locate base.apk inside .apks bundle.")
-                    } else {
-                        srcFile
+                try {
+                    val targetApk = withContext(Dispatchers.IO) {
+                        if (isSplitBundle) {
+                            val mergedFile = File(workDir, "merged_unsigned.apk")
+                            val mergedInfo = SplitApkMerger.mergeBundleToUnsignedApk(
+                                context = this@AppClonerActivity,
+                                bundleFile = srcFile,
+                                outUnsignedApk = mergedFile
+                            ).getOrThrow()
+                            mergedPartCount = mergedInfo.partCount
+                            usedFallback = mergedInfo.usedFallbackMerge
+                            mergedFile
+                        } else {
+                            srcFile
+                        }
                     }
-                }
 
-                val replacements = withContext(Dispatchers.IO) {
-                    val map = mutableMapOf<String, ByteArray>()
-                    ZipFile(targetApk).use { zip ->
-                        val manifestEntry = zip.getEntry("AndroidManifest.xml")
-                            ?: error("AndroidManifest.xml not found in APK.")
-                        val origManifestBytes = zip.getInputStream(manifestEntry).use { it.readBytes() }
-                        val patchedManifest = AxmlUtils.patchManifestForClone(
-                            binaryManifestBytes = origManifestBytes,
-                            oldPackageName = originalPackageName,
-                            newPackageName = newPkg,
-                            newAppName = newName
-                        ).getOrThrow()
-                        map["AndroidManifest.xml"] = patchedManifest
+                    updateProgressSubtitle(getString(R.string.cloner_building))
 
-                        // Replace raster launcher icons if user picked a new image via Photo Picker
-                        val iconBmp = pickedIconBitmap
-                        if (iconBmp != null) {
-                            val entries = zip.entries()
-                            while (entries.hasMoreElements()) {
-                                val entry = entries.nextElement()
-                                if (entry.isDirectory) continue
-                                val entryName = entry.name
-                                val lower = entryName.lowercase(Locale.ROOT)
-                                if (isReplaceableLauncherIcon(lower)) {
-                                    val sizePx = resolveIconSizeForDensity(lower)
-                                    val scaled = Bitmap.createScaledBitmap(iconBmp, sizePx, sizePx, true)
-                                    val baos = ByteArrayOutputStream()
-                                    val format = if (lower.endsWith(".webp")) {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                            Bitmap.CompressFormat.WEBP_LOSSY
+                    val replacements = withContext(Dispatchers.IO) {
+                        val map = mutableMapOf<String, ByteArray>()
+                        ZipFile(targetApk).use { zip ->
+                            val manifestEntry = zip.getEntry("AndroidManifest.xml")
+                                ?: error("AndroidManifest.xml not found in APK.")
+                            val origManifestBytes = zip.getInputStream(manifestEntry).use { it.readBytes() }
+                            val arscBytes = zip.getEntry("resources.arsc")?.let { entry ->
+                                runCatching {
+                                    zip.getInputStream(entry).use { it.readBytes() }
+                                }.getOrNull()
+                            }
+                            val patchedManifest = AxmlUtils.patchManifestForClone(
+                                binaryManifestBytes = origManifestBytes,
+                                oldPackageName = originalPackageName,
+                                newPackageName = newPkg,
+                                newAppName = newName,
+                                arscBytes = arscBytes
+                            ).getOrThrow()
+                            map["AndroidManifest.xml"] = patchedManifest
+
+                            // Replace raster launcher icons if user picked a new image via Photo Picker
+                            val iconBmp = pickedIconBitmap
+                            if (iconBmp != null) {
+                                val entries = zip.entries()
+                                while (entries.hasMoreElements()) {
+                                    val entry = entries.nextElement()
+                                    if (entry.isDirectory) continue
+                                    val entryName = entry.name
+                                    val lower = entryName.lowercase(Locale.ROOT)
+                                    if (isReplaceableLauncherIcon(lower)) {
+                                        val sizePx = resolveIconSizeForDensity(lower)
+                                        val scaled = Bitmap.createScaledBitmap(iconBmp, sizePx, sizePx, true)
+                                        val baos = ByteArrayOutputStream()
+                                        val format = if (lower.endsWith(".webp")) {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                                Bitmap.CompressFormat.WEBP_LOSSY
+                                            } else {
+                                                @Suppress("DEPRECATION")
+                                                Bitmap.CompressFormat.WEBP
+                                            }
                                         } else {
-                                            @Suppress("DEPRECATION")
-                                            Bitmap.CompressFormat.WEBP
+                                            Bitmap.CompressFormat.PNG
                                         }
-                                    } else {
-                                        Bitmap.CompressFormat.PNG
+                                        scaled.compress(format, 95, baos)
+                                        map[entryName] = baos.toByteArray()
                                     }
-                                    scaled.compress(format, 95, baos)
-                                    map[entryName] = baos.toByteArray()
                                 }
                             }
                         }
+                        map
                     }
-                    map
-                }
 
-                ApkSignerUtils.replaceMultipleAndSignApk(
-                    context = this@AppClonerActivity,
-                    sourceApk = targetApk,
-                    appName = newName,
-                    replacements = replacements,
-                    outputSuffix = "cloned_signed",
-                    createBackup = true
-                ).getOrThrow()
+                    val alignedUnsigned = File(workDir, "cloned_aligned.apk")
+                    ApkSignerUtils.repackApkAdvanced(
+                        sourceApk = targetApk,
+                        replacements = replacements,
+                        outUnsignedApk = alignedUnsigned
+                    ).getOrThrow()
+
+                    ApkSignerUtils.signAndSaveApk(
+                        context = this@AppClonerActivity,
+                        unsignedApk = alignedUnsigned,
+                        sourceApkForBackup = srcFile,
+                        appName = newName,
+                        outputSuffix = "cloned_signed",
+                        createBackup = !isSplitBundle
+                    ).getOrThrow()
+                } finally {
+                    workDir.deleteRecursively()
+                }
             }
 
             dismissProgressDialog()
             result.onSuccess { signed ->
                 AppPrefs.getNextCloneNumber(this@AppClonerActivity, originalPackageName, increment = true)
-                showBuildSuccessDialog(signed, newPkg)
+                showBuildSuccessDialog(signed, newPkg, mergedPartCount, usedFallback)
             }.onFailure { err ->
                 MaterialAlertDialogBuilder(this@AppClonerActivity)
                     .setTitle("Clone Failed")
@@ -262,23 +301,26 @@ class AppClonerActivity : AppCompatActivity() {
         else -> 144
     }
 
-    private fun extractBaseApk(bundleFile: File): File? {
-        val workDir = File(cacheDir, "clone_work").apply { mkdirs() }
-        return ZipFile(bundleFile).use { zip ->
-            val baseEntry = zip.getEntry("base.apk") ?: return null
-            val outFile = File(workDir, "${bundleFile.nameWithoutExtension}_base.apk")
-            zip.getInputStream(baseEntry).use { input ->
-                outFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            outFile
-        }
+    private fun updateProgressSubtitle(subtitle: String) {
+        progressDialog?.findViewById<android.widget.TextView>(R.id.tvProgressSubtitle)?.text = subtitle
     }
 
-    private fun showBuildSuccessDialog(result: SignedApkResult, newPkg: String) {
+    private fun showBuildSuccessDialog(
+        result: SignedApkResult,
+        newPkg: String,
+        mergedPartCount: Int = 1,
+        usedFallback: Boolean = false
+    ) {
         val db = DialogBuildSuccessBinding.inflate(LayoutInflater.from(this))
         db.tvBuildDetails.text = buildString {
             appendLine("File: ${result.savedFile.name}")
             appendLine("Package: $newPkg")
+            if (isSplitBundle && mergedPartCount > 1) {
+                appendLine(
+                    if (usedFallback) "Merged Splits: $mergedPartCount parts (compat mode)"
+                    else "Merged Splits: $mergedPartCount parts (full ARSC merge)"
+                )
+            }
             appendLine("Size: ${ApkUtils.formatSizeDetailed(result.fileSizeBytes)}")
             appendLine("Signature: ${result.signatureScheme}")
             if (!result.backupPath.isNullOrBlank()) {
