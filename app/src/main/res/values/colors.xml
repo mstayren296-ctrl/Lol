@@ -60,4 +60,8 @@
     <color name="http_connect_fg">#6D28D9</color>
     <color name="http_dns_bg">#E0F2FE</color>
     <color name="http_dns_fg">#0369A1</color>
+
+    <!-- Game Launcher Dark HUD Status Colors -->
+    <color name="game_status_ok">#34D399</color>
+    <color name="game_status_warn">#FBBF24</color>
 </resources>

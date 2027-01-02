@@ -17,6 +17,16 @@
         android:title="@string/action_system_storage"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/action_wifi_share"
+        android:icon="@drawable/ic_share"
+        android:title="@string/action_wifi_share"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_game_launcher"
+        android:icon="@drawable/ic_gamepad"
+        android:title="@string/action_game_launcher"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_merge_split"
         android:icon="@drawable/ic_merge"
         android:title="@string/action_merge_split_picker"

@@ -163,6 +163,29 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(this, SystemStorageActivity::class.java))
                     true
                 }
+                R.id.action_wifi_share -> {
+                    val options = arrayOf(
+                        getString(R.string.wifi_share_choose_host),
+                        getString(R.string.wifi_share_choose_client)
+                    )
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.wifi_share_choose_title)
+                        .setItems(options) { _, which ->
+                            val target = if (which == 0) {
+                                WifiShareHostActivity::class.java
+                            } else {
+                                WifiShareClientActivity::class.java
+                            }
+                            startActivity(Intent(this, target))
+                        }
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .show()
+                    true
+                }
+                R.id.action_game_launcher -> {
+                    startActivity(Intent(this, GameLauncherActivity::class.java))
+                    true
+                }
                 R.id.action_merge_split -> {
                     splitBundlePickerLauncher.launch(arrayOf("*/*"))
                     true

@@ -166,6 +166,7 @@ dependencies {
   implementation("com.github.topjohnwu.libsu:core:5.2.2")
   implementation("com.google.mlkit:translate:17.0.3")
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
+  implementation("org.nanohttpd:nanohttpd:2.3.1")
   implementation("androidx.biometric:biometric:1.2.0-alpha05")
 
   testImplementation("junit:junit:4.13.2")
